@@ -27,6 +27,7 @@ import {
   isMoveLinkMessage,
   isRenameSessionMessage,
   isAccountMessage,
+  isCloudBackupMessage,
   isSetLinkTagsMessage,
   isSetLinkReminderMessage,
   isGetParkDuplicatesMessage,
@@ -67,6 +68,8 @@ import { createSnapshotService } from '@/features/snapshots/snapshot-service';
 import { SnapshotStore } from '@/storage/snapshot-store';
 import { SNAPSHOT_ALARM_NAME, SNAPSHOT_ALARM_PERIOD_MINUTES } from '@/domain/snapshots';
 import { AUTO_BACKUP_ALARM_NAME, AUTO_BACKUP_PERIOD_MINUTES } from '@/domain/auto-backups';
+
+const CLOUD_BACKUP_ALARM_NAME = 'linkshelf-cloud-backup';
 import { AutoBackupStore } from '@/storage/auto-backup-store';
 import { InvalidReminderError } from '@/domain/reminders';
 import { createAutoBackupService } from '@/features/backups/auto-backup-service';
@@ -88,6 +91,9 @@ import { createAccountApi } from '@/features/account/account-api';
 import { createAccountService } from '@/features/account/account-service';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
 import { clientNameForPlatform } from '@/domain/account';
+import { createCloudApi } from '@/features/account/cloud-api';
+import { createCloudBackupService } from '@/features/account/cloud-backup-service';
+import { CloudBackupStore } from '@/storage/cloud-backup-store';
 import { RATE_PROMPT_REVIEW_URL, isRatePromptVisible } from '@/domain/rate-prompt';
 import { MANAGER_PAGE_PATH, type ManagerSection, type SettingsPage } from '@/domain/manager';
 import { TAB_GROUPS_PERMISSION } from '@/domain/tab-groups';
@@ -129,12 +135,33 @@ export default defineBackground(() => {
   const operations = new OperationCoordinator();
   const ratePrompt = new RatePromptStore(new ChromeStorageAdapter());
   // Account sign-in and plan; network access and the token stay in this worker.
+  const accountStore = new AccountStore(new ChromeStorageAdapter());
+  const clientName = async () => clientNameForPlatform((await browser.runtime.getPlatformInfo?.().catch(() => undefined))?.os);
   const accounts = createAccountService({
-    store: new AccountStore(new ChromeStorageAdapter()),
+    store: accountStore,
     api: ACCOUNT_API_BASE_URL ? createAccountApi(ACCOUNT_API_BASE_URL) : null,
     openTab: url => browser.tabs.create({ url, active: true }),
-    clientName: async () => clientNameForPlatform((await browser.runtime.getPlatformInfo?.().catch(() => undefined))?.os),
+    clientName,
   });
+  // Premium cloud backup. Its local state (including a Private data key) is forgotten on sign-out.
+  const cloud = createCloudBackupService({
+    accounts: accountStore,
+    api: ACCOUNT_API_BASE_URL ? createCloudApi(ACCOUNT_API_BASE_URL) : null,
+    store: new CloudBackupStore(new ChromeStorageAdapter()),
+    exportBackup: () => repository.exportBackup(),
+    clientName,
+    onUnauthorized: () => accounts.refresh(),
+  });
+  async function ensureCloudBackupAlarm() {
+    if (!ACCOUNT_API_BASE_URL) return;
+    try {
+      if (!(await browser.alarms.get(CLOUD_BACKUP_ALARM_NAME))) {
+        await browser.alarms.create(CLOUD_BACKUP_ALARM_NAME, { delayInMinutes: 10, periodInMinutes: 24 * 60 });
+      }
+    } catch (error) {
+      console.warn('LinkShelf could not schedule cloud backups:', error);
+    }
+  }
   /** Counting parked tabs for the rate prompt must never affect parking itself. */
   function countParked(count: number) {
     void ratePrompt.recordParked(count).catch((error) => console.warn('LinkShelf could not update the rate prompt:', error));
@@ -373,6 +400,7 @@ export default defineBackground(() => {
   browser.windows?.onRemoved?.addListener((windowId) => void snapshots.windowClosed(windowId));
   void reconcileSnapshotAlarm();
   void ensureAutoBackupAlarm();
+  void ensureCloudBackupAlarm();
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === SNAPSHOT_ALARM_NAME) {
@@ -381,6 +409,10 @@ export default defineBackground(() => {
     }
     if (alarm.name === AUTO_BACKUP_ALARM_NAME) {
       void autoBackups.runIfDue();
+      return;
+    }
+    if (alarm.name === CLOUD_BACKUP_ALARM_NAME) {
+      void cloud.runDaily();
       return;
     }
     if (!alarm.name.startsWith(REMINDER_ALARM_PREFIX)) return;
@@ -493,9 +525,34 @@ export default defineBackground(() => {
           ACCOUNT_REFRESH: accounts.refresh,
           ACCOUNT_SIGN_OUT: accounts.signOut,
         } satisfies Record<typeof message.type, () => Promise<unknown>>;
-        void actions[message.type]().then(sendResponse).catch((error) => {
+        void actions[message.type]().then(async (result) => {
+          // Signed out (by choice, revocation or expiry): forget the cloud data key on this device.
+          if (result.account.status === 'signed_out') await cloud.forget().catch(() => undefined);
+          return result;
+        }).then(sendResponse).catch((error) => {
           console.error('LinkShelf account action failed:', error);
           sendResponse({ success: false, account: { status: 'signed_out' }, error: { message: 'LinkShelf could not complete this account action. Try again.' } });
+        });
+        return true;
+      }
+      if (isCloudBackupMessage(message)) {
+        const payload = message.payload;
+        const run = () => {
+          switch (payload.action) {
+            case 'state': return cloud.state();
+            case 'setup': return cloud.setUp(payload);
+            case 'unlock': return cloud.unlock(payload.passphrase);
+            case 'recover': return cloud.recover(payload);
+            case 'change-passphrase': return cloud.changePassphrase(payload.newPassphrase);
+            case 'backup': return cloud.backUpNow();
+            case 'restore': return cloud.restore(payload.id);
+            case 'delete': return cloud.remove(payload.id);
+            case 'automatic': return cloud.setAutomatic(payload.enabled);
+          }
+        };
+        void run().then(sendResponse).catch((error) => {
+          console.error('LinkShelf cloud backup action failed:', error);
+          sendResponse({ success: false, error: { message: 'LinkShelf could not complete this cloud backup action. Try again.' } });
         });
         return true;
       }
