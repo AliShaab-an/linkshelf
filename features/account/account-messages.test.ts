@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_MESSAGE_TYPES, isAccountMessage, isCloudBackupMessage, isOpenManagerMessage } from '@/messaging/contracts';
+import { ACCOUNT_MESSAGE_TYPES, isAccountMessage, isCloudBackupMessage, isOpenManagerMessage, isSharedCollectionsMessage } from '@/messaging/contracts';
 
 describe('account messages', () => {
   it('recognises only account message types', () => {
@@ -29,5 +29,18 @@ describe('account messages', () => {
     expect(ok({ action: 'automatic', enabled: 'yes' })).toBe(false);
     expect(ok({ action: 'unlock', passphrase: 'x'.repeat(2000) })).toBe(false);
     expect(ok({ action: 'drop-database' })).toBe(false);
+  });
+
+  it('accepts only well-formed sharing actions', () => {
+    const ok = (payload: unknown) => isSharedCollectionsMessage({ type: 'SHARED_COLLECTIONS', payload });
+    expect(ok({ action: 'state' })).toBe(true);
+    expect(ok({ action: 'share', projectId: 'p1', includeNotes: false })).toBe(true);
+    expect(ok({ action: 'share', projectId: 'p1', includeNotes: true, expiresInDays: 30 })).toBe(true);
+    expect(ok({ action: 'share', projectId: 'p1', includeNotes: true, expiresInDays: null })).toBe(true);
+    expect(ok({ action: 'share', projectId: 'p1', includeNotes: true, expiresInDays: 5 })).toBe(false);
+    expect(ok({ action: 'share', projectId: 'p1' })).toBe(false);
+    expect(ok({ action: 'stop', id: 's1' })).toBe(true);
+    expect(ok({ action: 'stop' })).toBe(false);
+    expect(ok({ action: 'publish-everything' })).toBe(false);
   });
 });

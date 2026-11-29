@@ -7,6 +7,8 @@ import type { SnapshotSummary } from '@/domain/snapshots';
 import type { AutoBackupList } from '@/features/backups/auto-backup-service';
 import type { AccountResult } from '@/features/account/account-service';
 import type { CloudResult, CloudView } from '@/features/account/cloud-backup-service';
+import type { ShareResult, ShareView } from '@/features/account/share-service';
+import type { SharedCollectionSummary } from '@/features/account/share-api';
 import type {
   LinkShelfBackup,
   ParkingSession,
@@ -1623,4 +1625,34 @@ export async function cloudBackup(payload: CloudBackupAction): Promise<CloudBack
   const response = (await browser.runtime.sendMessage({ type: 'CLOUD_BACKUP', payload } satisfies CloudBackupMessage)) as unknown;
   assertResponse(response);
   return response as CloudBackupResponse;
+}
+
+export type SharedCollectionsAction =
+  | { action: 'state' }
+  | { action: 'share'; projectId: string; includeNotes: boolean; expiresInDays?: 1 | 7 | 30 | 90 | null }
+  | { action: 'stop'; id: string };
+export interface SharedCollectionsMessage { type: 'SHARED_COLLECTIONS'; payload: SharedCollectionsAction }
+export type SharedCollectionsResponse = ShareResult<{ shared?: SharedCollectionSummary }>;
+export type { ShareView };
+
+export function isSharedCollectionsMessage(message: unknown): message is SharedCollectionsMessage {
+  const candidate = message as Partial<SharedCollectionsMessage> | null;
+  if (typeof candidate !== 'object' || candidate === null || candidate.type !== 'SHARED_COLLECTIONS') return false;
+  const payload = candidate.payload as Record<string, unknown> | undefined;
+  if (typeof payload !== 'object' || payload === null) return false;
+  const id = (key: string) => typeof payload[key] === 'string' && (payload[key] as string).length > 0 && (payload[key] as string).length <= 64;
+  switch (payload.action) {
+    case 'state': return true;
+    case 'share':
+      return id('projectId') && typeof payload.includeNotes === 'boolean' &&
+        (payload.expiresInDays === undefined || payload.expiresInDays === null || [1, 7, 30, 90].includes(payload.expiresInDays as number));
+    case 'stop': return id('id');
+    default: return false;
+  }
+}
+
+export async function sharedCollections(payload: SharedCollectionsAction): Promise<SharedCollectionsResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'SHARED_COLLECTIONS', payload } satisfies SharedCollectionsMessage)) as unknown;
+  assertResponse(response);
+  return response as SharedCollectionsResponse;
 }
