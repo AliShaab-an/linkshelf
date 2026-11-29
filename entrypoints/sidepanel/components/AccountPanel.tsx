@@ -104,8 +104,6 @@ export function AccountPanel() {
         <p className="mt-2 text-xs text-slate-500">Both open the LinkShelf website in a new tab, where you can also use Google or GitHub. Afterwards, approve this browser there and come back.</p>
       </>}
 
-      {account && account.status !== 'unavailable' && <a className={buttonClass('quiet', 'mt-2 w-full')} href={ACCOUNT_API_BASE_URL ?? undefined} target="_blank" rel="noreferrer">Visit the LinkShelf website</a>}
-
       {account?.status === 'pending' && <>
         <p className="mt-2 text-sm text-slate-600">Approve this browser in the tab that just opened. Check that the website shows this code:</p>
         <p className="mt-3 rounded-lg bg-slate-50 p-3 text-center font-mono text-2xl font-bold tracking-[0.2em] text-slate-900" aria-label={`Sign-in code ${account.userCode.split('').join(' ')}`}>{account.userCode}</p>
@@ -126,6 +124,8 @@ export function AccountPanel() {
           <button type="button" className={buttonClass('danger-outline')} disabled={busy !== null} onClick={() => void run('signing-out', signOutAccount)}>Sign out</button>
         </div>
       </>}
+
+      {account && account.status !== 'unavailable' && <a className={buttonClass('quiet', 'mt-2 w-full')} href={ACCOUNT_API_BASE_URL ?? undefined} target="_blank" rel="noreferrer">Visit the LinkShelf website</a>}
     </section>
 
     {account?.status === 'signed_in' && <section aria-labelledby="settings-plan-title" className="rounded-xl border border-slate-200 bg-white p-4">

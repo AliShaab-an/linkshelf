@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_MESSAGE_TYPES, isAccountMessage, isOpenManagerMessage } from '@/messaging/contracts';
+import { ACCOUNT_MESSAGE_TYPES, isAccountMessage, isCloudBackupMessage, isOpenManagerMessage } from '@/messaging/contracts';
 
 describe('account messages', () => {
   it('recognises only account message types', () => {
@@ -15,5 +15,19 @@ describe('account messages', () => {
     expect(isOpenManagerMessage({ type: 'OPEN_MANAGER', payload: { section: 'settings' } })).toBe(true);
     expect(isOpenManagerMessage({ type: 'OPEN_MANAGER', payload: { section: 'archive', page: 'account' } })).toBe(false);
     expect(isOpenManagerMessage({ type: 'OPEN_MANAGER', payload: { section: 'settings', page: 'billing' } })).toBe(false);
+  });
+
+  it('accepts only well-formed cloud backup actions', () => {
+    const ok = (payload: unknown) => isCloudBackupMessage({ type: 'CLOUD_BACKUP', payload });
+    expect(ok({ action: 'state' })).toBe(true);
+    expect(ok({ action: 'setup', encryption: 'standard' })).toBe(true);
+    expect(ok({ action: 'setup', encryption: 'private', passphrase: 'long enough phrase' })).toBe(true);
+    expect(ok({ action: 'setup', encryption: 'private' })).toBe(false);
+    expect(ok({ action: 'setup', encryption: 'other' })).toBe(false);
+    expect(ok({ action: 'restore', id: '01JZ' })).toBe(true);
+    expect(ok({ action: 'restore' })).toBe(false);
+    expect(ok({ action: 'automatic', enabled: 'yes' })).toBe(false);
+    expect(ok({ action: 'unlock', passphrase: 'x'.repeat(2000) })).toBe(false);
+    expect(ok({ action: 'drop-database' })).toBe(false);
   });
 });

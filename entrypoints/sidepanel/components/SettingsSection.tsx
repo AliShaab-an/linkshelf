@@ -16,6 +16,7 @@ import { Dropdown } from './ui/Dropdown';
 import { SnapshotsPanel } from './SnapshotsPanel';
 import { AutoBackupsPanel } from './AutoBackupsPanel';
 import { AccountPanel } from './AccountPanel';
+import { CloudBackupPanel } from './CloudBackupPanel';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
 import { BACKUP_SIZE_LIMIT_LABEL } from '@/domain/constants';
 import { stringifyBackup } from '@/domain/backup';
@@ -265,6 +266,11 @@ export function SettingsSection() {
 
       {page === 'account' && <SettingsGroup {...accountGroup}>
         <AccountPanel />
+        <CloudBackupPanel onRestore={(backup, name) => {
+          // The normal import preview (merge or replace, with confirmation) handles the restore.
+          chooseAutoBackup(backup, name);
+          location.hash = '#settings/data';
+        }} />
       </SettingsGroup>}
 
       {page === 'about' && <SettingsGroup {...about}>
