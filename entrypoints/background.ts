@@ -72,10 +72,16 @@ import { SNAPSHOT_ALARM_NAME, SNAPSHOT_ALARM_PERIOD_MINUTES } from '@/domain/sna
 import { AUTO_BACKUP_ALARM_NAME, AUTO_BACKUP_PERIOD_MINUTES } from '@/domain/auto-backups';
 
 const CLOUD_BACKUP_ALARM_NAME = 'linkshelf-cloud-backup';
-/** Sync every 15 minutes while it is on, and about 30 seconds after a local change. */
+/**
+ * While sync is on: send local changes a few seconds after an edit (with an alarm as a
+ * fallback if the worker stops), check for changes from other computers every minute, and
+ * check when a Chrome window gains focus (for example, switching from another profile).
+ */
 const SYNC_ALARM_NAME = 'linkshelf-sync';
 const SYNC_SOON_ALARM_NAME = 'linkshelf-sync-soon';
-const SYNC_PERIOD_MINUTES = 15;
+const SYNC_PERIOD_MINUTES = 1;
+const SYNC_LOCAL_DELAY_MS = 3000;
+const SYNC_FOCUS_MIN_INTERVAL_MS = 10_000;
 import { AutoBackupStore } from '@/storage/auto-backup-store';
 import { InvalidReminderError } from '@/domain/reminders';
 import { createAutoBackupService } from '@/features/backups/auto-backup-service';
@@ -188,18 +194,24 @@ export default defineBackground(() => {
   async function ensureSyncAlarm() {
     if (!ACCOUNT_API_BASE_URL) return;
     try {
-      if (!(await browser.alarms.get(SYNC_ALARM_NAME))) {
-        await browser.alarms.create(SYNC_ALARM_NAME, { delayInMinutes: 1, periodInMinutes: SYNC_PERIOD_MINUTES });
+      // Recreated when an older build left an alarm with another period.
+      if ((await browser.alarms.get(SYNC_ALARM_NAME))?.periodInMinutes !== SYNC_PERIOD_MINUTES) {
+        await browser.alarms.create(SYNC_ALARM_NAME, { delayInMinutes: SYNC_PERIOD_MINUTES, periodInMinutes: SYNC_PERIOD_MINUTES });
       }
     } catch (error) {
       console.warn('LinkShelf could not schedule sync:', error);
     }
   }
   /** A local change: sync about 30 seconds later (each change restarts the wait). */
+  let syncSoonTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastFocusCheck = 0;
   async function scheduleSyncSoon() {
     if (!ACCOUNT_API_BASE_URL) return;
     try {
-      if (await syncService.isEnabled()) await browser.alarms.create(SYNC_SOON_ALARM_NAME, { delayInMinutes: 0.5 });
+      if (!(await syncService.isEnabled())) return;
+      clearTimeout(syncSoonTimer);
+      syncSoonTimer = setTimeout(() => void syncService.runScheduled('local'), SYNC_LOCAL_DELAY_MS);
+      await browser.alarms.create(SYNC_SOON_ALARM_NAME, { delayInMinutes: 0.5 });
     } catch (error) {
       console.warn('LinkShelf could not schedule sync:', error);
     }
@@ -451,6 +463,12 @@ export default defineBackground(() => {
     void syncService.runScheduled();
   });
   browser.windows?.onRemoved?.addListener((windowId) => void snapshots.windowClosed(windowId));
+  browser.windows?.onFocusChanged?.addListener((windowId) => {
+    if (!ACCOUNT_API_BASE_URL || windowId === browser.windows.WINDOW_ID_NONE) return;
+    if (Date.now() - lastFocusCheck < SYNC_FOCUS_MIN_INTERVAL_MS) return;
+    lastFocusCheck = Date.now();
+    void syncService.runScheduled('check');
+  });
   void reconcileSnapshotAlarm();
   void ensureAutoBackupAlarm();
   void ensureCloudBackupAlarm();
@@ -470,7 +488,7 @@ export default defineBackground(() => {
       return;
     }
     if (alarm.name === SYNC_ALARM_NAME || alarm.name === SYNC_SOON_ALARM_NAME) {
-      void syncService.runScheduled(alarm.name === SYNC_SOON_ALARM_NAME);
+      void syncService.runScheduled(alarm.name === SYNC_SOON_ALARM_NAME ? 'local' : 'check');
       return;
     }
     if (!alarm.name.startsWith(REMINDER_ALARM_PREFIX)) return;

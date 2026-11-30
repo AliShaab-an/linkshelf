@@ -113,7 +113,7 @@ function Body({ view, busy, onEnable, onSyncNow, onDisable }: { view: Ready; bus
       {lastRun.message} <span className="text-xs">({when(lastRun.at)})</span>
     </p>}
     {!view.unlocked && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Enter your cloud passphrase in Cloud backup above to keep syncing on this computer.</p>}
-    <p className="text-xs text-slate-500">Syncs when LinkShelf starts, shortly after you change something, and every 15 minutes.</p>
+    <p className="text-xs text-slate-500">Changes are sent a few seconds after you make them. This computer checks for changes from your other computers every minute and whenever you switch to a Chrome window.</p>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={buttonClass('primary')} disabled={busy || !view.entitled || !view.unlocked} onClick={onSyncNow}>Sync now</button>
       <button type="button" className={buttonClass('ghost')} disabled={busy} onClick={onDisable}>Turn off on this computer</button>

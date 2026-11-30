@@ -262,14 +262,30 @@ describe('sync service', () => {
     await a.service.enable();
     const calls = server.calls;
 
-    expect(await a.service.runScheduled(true)).toBe('synced');
+    expect(await a.service.runScheduled('local')).toBe('synced');
     expect(server.calls).toBe(calls);
 
     await a.edit(db => ({ ...db, links: db.links.map(item => ({ ...item, note: 'changed', updatedAt: iso(500) })) }));
     expect((await a.service.state()).success && (await a.service.state())).toMatchObject({ sync: { pending: 2 } });
-    await a.service.runScheduled(true);
+    await a.service.runScheduled('local');
     expect(server.calls).toBeGreaterThan(calls);
     expect(await a.service.state()).toMatchObject({ sync: { pending: 0 } });
+  });
+
+  it('a check costs one request when nothing is new, and brings in changes from another computer', async () => {
+    await seedA();
+    await a.service.enable();
+    await b.service.enable();
+    const before = server.calls;
+
+    expect(await b.service.runScheduled('check')).toBe('synced');
+    expect(server.calls - before).toBe(1);
+
+    await a.edit(db => ({ ...db, links: db.links.map(item => item.id === 'l1' ? { ...item, title: 'Edited on A', updatedAt: iso(500) } : item) }));
+    await a.service.runScheduled('local');
+    await b.service.runScheduled('check');
+    expect((await b.database()).links.find(item => item.id === 'l1')?.title).toBe('Edited on A');
+    expect(await b.service.state()).toMatchObject({ sync: { pending: 0, lastRun: { outcome: 'synced' } } });
   });
 
   it('encrypts every record in Private mode, and needs the passphrase on each computer', async () => {

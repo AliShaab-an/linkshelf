@@ -55,6 +55,15 @@ export interface SyncServiceOptions {
 }
 
 const FEATURE = 'sync';
+
+/**
+ * Why a sync runs:
+ * - `full`: push and pull (startup, Sync now, turning sync on);
+ * - `local`: only if something changed on this computer (shortly after a local edit);
+ * - `check`: push local changes if any, otherwise ask the server whether anything is new
+ *   (one small request) and merge only when it is (every minute, and when a window gains focus).
+ */
+export type SyncTrigger = 'full' | 'local' | 'check';
 const PUSH_BATCH = 200;
 const MAX_PULL_PAGES = 500;
 
@@ -108,14 +117,10 @@ export function createSyncService(options: SyncServiceOptions) {
     return { ...INITIAL_SYNC_STATE, accountId: account.profile.id };
   }
 
-  /** One full round: push local changes, pull remote ones, merge them into the library. */
-  async function cycle(account: SignedIn, onlyIfLocalChanges: boolean): Promise<void> {
+  /** One round: push local changes, pull remote ones, merge them into the library. */
+  async function cycle(account: SignedIn, trigger: SyncTrigger): Promise<void> {
     const local = await stateFor(account);
     if (!local.enabled) return;
-    const settings = await cloudApi!.getSettings(account.token);
-    if (!settings.encryption) throw new Error('Choose how your cloud data is protected (in Cloud backup) to start syncing.');
-    const key = settings.encryption === 'private' ? await dataKey(account) : null;
-    if (settings.encryption === 'private' && !key) throw new LockedError('Enter your cloud passphrase on this computer (in Cloud backup) to sync privately.');
 
     const at = now();
     const database = await readDatabase();
@@ -123,7 +128,21 @@ export function createSyncService(options: SyncServiceOptions) {
       throw new Error('This library uses an older Inbox format that sync does not support.');
     }
     const changes = localChanges(database, local.shadow, at);
-    if (onlyIfLocalChanges && changes.length === 0) return;
+    if (changes.length === 0 && trigger === 'local') return;
+    if (changes.length === 0 && trigger === 'check' && local.generation) {
+      // Nothing to send: one small request tells whether another computer changed anything.
+      const peek = await api!.pull(account.token, { since: local.cursor, generation: local.generation });
+      if (peek.changes.length === 0) {
+        const checked = new Date(now()).toISOString();
+        await store.update(state => ({ ...state, cursor: peek.rev, lastSyncedAt: checked, lastRun: state.lastRun?.outcome === 'synced' ? state.lastRun : { at: checked, outcome: 'synced' } }));
+        return;
+      }
+    }
+
+    const settings = await cloudApi!.getSettings(account.token);
+    if (!settings.encryption) throw new Error('Choose how your cloud data is protected (in Cloud backup) to start syncing.');
+    const key = settings.encryption === 'private' ? await dataKey(account) : null;
+    if (settings.encryption === 'private' && !key) throw new LockedError('Enter your cloud passphrase on this computer (in Cloud backup) to sync privately.');
 
     if (!local.generation) await backupBeforeFirstSync().catch(() => undefined);
 
@@ -203,7 +222,7 @@ export function createSyncService(options: SyncServiceOptions) {
   }
 
   /** Run one cycle at a time; a request during a run schedules one more run after it. */
-  async function runExclusive(account: SignedIn, onlyIfLocalChanges: boolean): Promise<void> {
+  async function runExclusive(account: SignedIn, trigger: SyncTrigger): Promise<void> {
     if (running) {
       again = true;
       return running;
@@ -212,8 +231,9 @@ export function createSyncService(options: SyncServiceOptions) {
       try {
         do {
           again = false;
-          await runWithRecovery(account, onlyIfLocalChanges);
-          onlyIfLocalChanges = true;
+          await runWithRecovery(account, trigger);
+          // Anything asked for during the run is covered by sending what changed since.
+          trigger = 'local';
         } while (again);
       } finally {
         running = null;
@@ -222,15 +242,15 @@ export function createSyncService(options: SyncServiceOptions) {
     return running;
   }
 
-  async function runWithRecovery(account: SignedIn, onlyIfLocalChanges: boolean): Promise<void> {
+  async function runWithRecovery(account: SignedIn, trigger: SyncTrigger): Promise<void> {
     try {
-      await cycle(account, onlyIfLocalChanges);
+      await cycle(account, trigger);
     } catch (error) {
       if (error instanceof SyncResyncRequiredError) {
         // Start over: combine everything with the server copy; nothing local is deleted for
         // lack of a server record.
         await store.update(state => ({ ...state, generation: undefined, cursor: 0, shadow: {} }));
-        await cycle(account, false);
+        await cycle(account, 'full');
         return;
       }
       throw error;
@@ -301,7 +321,7 @@ export function createSyncService(options: SyncServiceOptions) {
         const { notice: _notice, lastRun: _lastRun, ...rest } = base;
         return { ...rest, enabled: true };
       });
-      await runExclusive(account, false);
+      await runExclusive(account, 'full');
     }),
 
     /** Stop syncing on this computer. The server copy and other computers are unaffected. */
@@ -317,21 +337,21 @@ export function createSyncService(options: SyncServiceOptions) {
 
     syncNow: () => act(async (account) => {
       if (account.profile.entitlements[FEATURE] !== true) throw new CloudPremiumRequiredError('Sync is part of LinkShelf Premium.');
-      await runExclusive(account, false);
+      await runExclusive(account, 'full');
     }),
 
     /**
-     * Alarms, startup and local edits. Never throws, and does nothing unless sync is on
-     * and the plan includes it. `onlyIfLocalChanges` skips the network when nothing changed here.
+     * Alarms, startup, window focus and local edits. Never throws, and does nothing unless
+     * sync is on and the plan includes it.
      */
-    async runScheduled(onlyIfLocalChanges = false): Promise<'synced' | 'skipped' | 'failed'> {
+    async runScheduled(trigger: SyncTrigger = 'full'): Promise<'synced' | 'skipped' | 'failed'> {
       try {
         if (!api || !cloudApi) return 'skipped';
         const account = await signedIn();
         if (!account || account.profile.entitlements[FEATURE] !== true) return 'skipped';
         const local = await stateFor(account);
         if (!local.enabled) return 'skipped';
-        await runExclusive(account, onlyIfLocalChanges);
+        await runExclusive(account, trigger);
         return 'synced';
       } catch (error) {
         await recordFailure(error).catch(() => undefined);
