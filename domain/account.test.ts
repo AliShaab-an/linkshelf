@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   AccountStateSchema,
+  ApiUserSchema,
   clientNameForPlatform,
   hasAccountFeature,
   normalizeApiBaseUrl,
+  profileFromApi,
   toAccountView,
   type AccountProfile,
   type AccountState,
@@ -59,5 +61,24 @@ describe('account domain', () => {
     expect(normalizeApiBaseUrl('not a url')).toBeNull();
     expect(normalizeApiBaseUrl('')).toBeNull();
     expect(normalizeApiBaseUrl(undefined)).toBeNull();
+  });
+
+  it('reads the subscription and trial from the account, and accepts older answers and stored profiles', () => {
+    const base = { id: 1, name: 'A', email: 'a@example.test', email_verified: true, plan: 'premium' as const, premium_ends_at: null, entitlements: { sync: true } };
+
+    expect(profileFromApi(ApiUserSchema.parse({
+      ...base,
+      subscription: { plan: 'yearly', status: 'active', renews_at: '2027-12-01T00:00:00+00:00', cancels_at: null },
+      trial_available: false,
+      trial_days: 14,
+    }))).toMatchObject({ subscription: { plan: 'yearly', status: 'active', renewsAt: '2027-12-01T00:00:00+00:00', cancelsAt: null }, trialAvailable: false, trialDays: 14 });
+
+    const older = profileFromApi(ApiUserSchema.parse(base));
+    expect(older.subscription).toBeNull();
+    expect(older).not.toHaveProperty('trialAvailable');
+
+    // Profiles stored by earlier versions (without these fields) still load.
+    const stored: AccountState = { status: 'signed_in', token: 't', tokenExpiresAt: null, profile, refreshedAt: '2026-11-29T10:00:00.000Z' };
+    expect(AccountStateSchema.safeParse(stored).success).toBe(true);
   });
 });
