@@ -29,6 +29,7 @@ import {
   isAccountMessage,
   isCloudBackupMessage,
   isSharedCollectionsMessage,
+  isSyncMessage,
   isSetLinkTagsMessage,
   isSetLinkReminderMessage,
   isGetParkDuplicatesMessage,
@@ -71,6 +72,10 @@ import { SNAPSHOT_ALARM_NAME, SNAPSHOT_ALARM_PERIOD_MINUTES } from '@/domain/sna
 import { AUTO_BACKUP_ALARM_NAME, AUTO_BACKUP_PERIOD_MINUTES } from '@/domain/auto-backups';
 
 const CLOUD_BACKUP_ALARM_NAME = 'linkshelf-cloud-backup';
+/** Sync every 15 minutes while it is on, and about 30 seconds after a local change. */
+const SYNC_ALARM_NAME = 'linkshelf-sync';
+const SYNC_SOON_ALARM_NAME = 'linkshelf-sync-soon';
+const SYNC_PERIOD_MINUTES = 15;
 import { AutoBackupStore } from '@/storage/auto-backup-store';
 import { InvalidReminderError } from '@/domain/reminders';
 import { createAutoBackupService } from '@/features/backups/auto-backup-service';
@@ -97,6 +102,9 @@ import { createCloudBackupService } from '@/features/account/cloud-backup-servic
 import { CloudBackupStore } from '@/storage/cloud-backup-store';
 import { createShareApi } from '@/features/account/share-api';
 import { createShareService } from '@/features/account/share-service';
+import { createSyncApi } from '@/features/account/sync-api';
+import { createSyncService } from '@/features/account/sync-service';
+import { SyncStore } from '@/storage/sync-store';
 import { RATE_PROMPT_REVIEW_URL, isRatePromptVisible } from '@/domain/rate-prompt';
 import { MANAGER_PAGE_PATH, type ManagerSection, type SettingsPage } from '@/domain/manager';
 import { TAB_GROUPS_PERMISSION } from '@/domain/tab-groups';
@@ -128,6 +136,7 @@ export default defineBackground(() => {
     if (area === 'local' && Object.hasOwn(changes, DATABASE_STORAGE_KEY)) {
       repository.invalidateCache();
       searchPages.invalidate();
+      void scheduleSyncSoon();
     }
   });
   for (const event of [browser.bookmarks?.onCreated, browser.bookmarks?.onRemoved,
@@ -147,10 +156,11 @@ export default defineBackground(() => {
     clientName,
   });
   // Premium cloud backup. Its local state (including a Private data key) is forgotten on sign-out.
+  const cloudBackupStore = new CloudBackupStore(new ChromeStorageAdapter());
   const cloud = createCloudBackupService({
     accounts: accountStore,
     api: ACCOUNT_API_BASE_URL ? createCloudApi(ACCOUNT_API_BASE_URL) : null,
-    store: new CloudBackupStore(new ChromeStorageAdapter()),
+    store: cloudBackupStore,
     exportBackup: () => repository.exportBackup(),
     clientName,
     onUnauthorized: () => accounts.refresh(),
@@ -162,6 +172,38 @@ export default defineBackground(() => {
     readDatabase: async () => (await repository.exportBackup()).database,
     onUnauthorized: () => accounts.refresh(),
   });
+  // Premium sync. Merges go through the validated storage path; its state lives in its own key.
+  const syncService = createSyncService({
+    accounts: accountStore,
+    api: ACCOUNT_API_BASE_URL ? createSyncApi(ACCOUNT_API_BASE_URL) : null,
+    cloudApi: ACCOUNT_API_BASE_URL ? createCloudApi(ACCOUNT_API_BASE_URL) : null,
+    store: new SyncStore(new ChromeStorageAdapter()),
+    cloudStore: cloudBackupStore,
+    readDatabase: () => repository.getDatabase(),
+    updateDatabase: update => repository.updateDatabase(update),
+    backupBeforeFirstSync: () => autoBackups.run('before-import'),
+    onLibraryChanged: () => synchronizeReminderAlarms(),
+    onUnauthorized: () => accounts.refresh(),
+  });
+  async function ensureSyncAlarm() {
+    if (!ACCOUNT_API_BASE_URL) return;
+    try {
+      if (!(await browser.alarms.get(SYNC_ALARM_NAME))) {
+        await browser.alarms.create(SYNC_ALARM_NAME, { delayInMinutes: 1, periodInMinutes: SYNC_PERIOD_MINUTES });
+      }
+    } catch (error) {
+      console.warn('LinkShelf could not schedule sync:', error);
+    }
+  }
+  /** A local change: sync about 30 seconds later (each change restarts the wait). */
+  async function scheduleSyncSoon() {
+    if (!ACCOUNT_API_BASE_URL) return;
+    try {
+      if (await syncService.isEnabled()) await browser.alarms.create(SYNC_SOON_ALARM_NAME, { delayInMinutes: 0.5 });
+    } catch (error) {
+      console.warn('LinkShelf could not schedule sync:', error);
+    }
+  }
   async function ensureCloudBackupAlarm() {
     if (!ACCOUNT_API_BASE_URL) return;
     try {
@@ -406,11 +448,13 @@ export default defineBackground(() => {
     void initializeExtension();
     void snapshots.started().then(reconcileSnapshotAlarm);
     void autoBackups.runIfDue();
+    void syncService.runScheduled();
   });
   browser.windows?.onRemoved?.addListener((windowId) => void snapshots.windowClosed(windowId));
   void reconcileSnapshotAlarm();
   void ensureAutoBackupAlarm();
   void ensureCloudBackupAlarm();
+  void ensureSyncAlarm();
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === SNAPSHOT_ALARM_NAME) {
@@ -423,6 +467,10 @@ export default defineBackground(() => {
     }
     if (alarm.name === CLOUD_BACKUP_ALARM_NAME) {
       void cloud.runDaily();
+      return;
+    }
+    if (alarm.name === SYNC_ALARM_NAME || alarm.name === SYNC_SOON_ALARM_NAME) {
+      void syncService.runScheduled(alarm.name === SYNC_SOON_ALARM_NAME);
       return;
     }
     if (!alarm.name.startsWith(REMINDER_ALARM_PREFIX)) return;
@@ -537,7 +585,10 @@ export default defineBackground(() => {
         } satisfies Record<typeof message.type, () => Promise<unknown>>;
         void actions[message.type]().then(async (result) => {
           // Signed out (by choice, revocation or expiry): forget the cloud data key on this device.
-          if (result.account.status === 'signed_out') await cloud.forget().catch(() => undefined);
+          if (result.account.status === 'signed_out') {
+            await cloud.forget().catch(() => undefined);
+            await syncService.forget().catch(() => undefined);
+          }
           return result;
         }).then(sendResponse).catch((error) => {
           console.error('LinkShelf account action failed:', error);
@@ -557,6 +608,22 @@ export default defineBackground(() => {
         void run().then(sendResponse).catch((error) => {
           console.error('LinkShelf sharing action failed:', error);
           sendResponse({ success: false, error: { message: 'LinkShelf could not complete this sharing action. Try again.' } });
+        });
+        return true;
+      }
+      if (isSyncMessage(message)) {
+        const run = () => {
+          switch (message.payload.action) {
+            case 'state': return syncService.state();
+            case 'enable': return syncService.enable();
+            case 'disable': return syncService.disable();
+            case 'sync-now': return syncService.syncNow();
+            case 'delete-server-copy': return syncService.deleteServerCopy();
+          }
+        };
+        void run().then(sendResponse).catch((error) => {
+          console.error('LinkShelf sync action failed:', error);
+          sendResponse({ success: false, error: { message: 'LinkShelf could not complete this sync action. Try again.' } });
         });
         return true;
       }

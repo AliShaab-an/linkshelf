@@ -266,7 +266,7 @@ function ReadyView({ cloud, busy, changing, setChanging, onBackup, onAutomatic, 
 
     {cloud.entitled && (changing
       ? <ProtectionChooser busy={busy} submitLabel="Change protection" onCancel={() => setChanging(false)}
-        warning={cloud.backups.length ? `Changing protection deletes your ${cloud.backups.length} existing cloud ${cloud.backups.length === 1 ? 'backup' : 'backups'}. Back up again afterwards.` : undefined}
+        warning={`${cloud.backups.length ? `Changing protection deletes your ${cloud.backups.length} existing cloud ${cloud.backups.length === 1 ? 'backup' : 'backups'}. Back up again afterwards. ` : ''}If you use sync, it turns off on every computer and its synced copy is deleted; turn it on again afterwards.`}
         onSubmit={onChangeProtection} />
       : <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3">
         <button type="button" className={buttonClass('quiet')} onClick={() => setChanging(true)}>Change protection</button>

@@ -18,6 +18,7 @@ import { AutoBackupsPanel } from './AutoBackupsPanel';
 import { AccountPanel } from './AccountPanel';
 import { CloudBackupPanel } from './CloudBackupPanel';
 import { SharedCollectionsPanel } from './SharedCollectionsPanel';
+import { SyncPanel } from './SyncPanel';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
 import { BACKUP_SIZE_LIMIT_LABEL } from '@/domain/constants';
 import { stringifyBackup } from '@/domain/backup';
@@ -272,12 +273,13 @@ export function SettingsSection() {
           chooseAutoBackup(backup, name);
           location.hash = '#settings/data';
         }} />
+        <SyncPanel />
         <SharedCollectionsPanel />
       </SettingsGroup>}
 
       {page === 'about' && <SettingsGroup {...about}>
         <SettingsCard id="settings-privacy" title="Privacy">
-          <p className="mt-2 text-sm text-slate-600">LinkShelf stores its own data locally and does not send your links, notes, or bookmarks to a server.</p>
+          <p className="mt-2 text-sm text-slate-600">LinkShelf stores its own data locally and does not send your links, notes, or bookmarks to a server, unless you sign in and turn on a Premium feature such as cloud backup, sync, or sharing.</p>
           <p className="mt-2 text-xs text-slate-500">Version {browser.runtime.getManifest().version}</p>
         </SettingsCard>
 

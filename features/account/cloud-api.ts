@@ -84,7 +84,7 @@ export function createCloudApi(baseUrl: string, fetcher: typeof fetch = (...args
     const details = await response.json().catch(() => null) as { error?: string; message?: string; errors?: Record<string, string[]> } | null;
     if (response.status === 401) throw new CloudUnauthorizedError('You were signed out. Sign in again to use cloud backup.');
     if (response.status === 403 && details?.error === 'premium_required') throw new CloudPremiumRequiredError('Cloud backup is part of LinkShelf Premium.');
-    if (response.status === 409 && details?.error === 'backups_exist') throw new CloudBackupsExistError('Changing protection deletes your existing cloud backups.');
+    if (response.status === 409 && details?.error === 'backups_exist') throw new CloudBackupsExistError('Changing protection deletes your existing cloud backups and synced copy.');
     if (response.status === 404) throw new AccountApiError('That cloud backup no longer exists.');
     if (response.status === 413) throw new AccountApiError('This backup is too large for cloud backup.');
     if (response.status === 422) {
