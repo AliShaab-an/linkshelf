@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_MESSAGE_TYPES, isAccountMessage, isCloudBackupMessage, isOpenManagerMessage, isSharedCollectionsMessage } from '@/messaging/contracts';
+import { ACCOUNT_MESSAGE_TYPES, isAccountMessage, isCloudBackupMessage, isOpenManagerMessage, isSharedCollectionsMessage, isSyncMessage } from '@/messaging/contracts';
 
 describe('account messages', () => {
   it('recognises only account message types', () => {
@@ -42,5 +42,13 @@ describe('account messages', () => {
     expect(ok({ action: 'stop', id: 's1' })).toBe(true);
     expect(ok({ action: 'stop' })).toBe(false);
     expect(ok({ action: 'publish-everything' })).toBe(false);
+  });
+
+  it('accepts only known sync actions', () => {
+    const ok = (payload: unknown) => isSyncMessage({ type: 'SYNC', payload });
+    for (const action of ['state', 'enable', 'disable', 'sync-now', 'delete-server-copy']) expect(ok({ action })).toBe(true);
+    expect(ok({ action: 'wipe' })).toBe(false);
+    expect(ok(null)).toBe(false);
+    expect(isSyncMessage({ type: 'CLOUD_BACKUP', payload: { action: 'state' } })).toBe(false);
   });
 });

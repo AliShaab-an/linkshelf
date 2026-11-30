@@ -8,6 +8,7 @@ import type { AutoBackupList } from '@/features/backups/auto-backup-service';
 import type { AccountResult } from '@/features/account/account-service';
 import type { CloudResult, CloudView } from '@/features/account/cloud-backup-service';
 import type { ShareResult, ShareView } from '@/features/account/share-service';
+import type { SyncResult, SyncView } from '@/features/account/sync-service';
 import type { SharedCollectionSummary } from '@/features/account/share-api';
 import type {
   LinkShelfBackup,
@@ -1655,4 +1656,28 @@ export async function sharedCollections(payload: SharedCollectionsAction): Promi
   const response = (await browser.runtime.sendMessage({ type: 'SHARED_COLLECTIONS', payload } satisfies SharedCollectionsMessage)) as unknown;
   assertResponse(response);
   return response as SharedCollectionsResponse;
+}
+
+export type SyncAction =
+  | { action: 'state' }
+  | { action: 'enable' }
+  | { action: 'disable' }
+  | { action: 'sync-now' }
+  | { action: 'delete-server-copy' };
+export interface SyncMessage { type: 'SYNC'; payload: SyncAction }
+export type SyncResponse = SyncResult;
+export type { SyncView };
+
+export function isSyncMessage(message: unknown): message is SyncMessage {
+  const candidate = message as Partial<SyncMessage> | null;
+  if (typeof candidate !== 'object' || candidate === null || candidate.type !== 'SYNC') return false;
+  const payload = candidate.payload as Record<string, unknown> | undefined;
+  return typeof payload === 'object' && payload !== null &&
+    ['state', 'enable', 'disable', 'sync-now', 'delete-server-copy'].includes(payload.action as string);
+}
+
+export async function sync(payload: SyncAction): Promise<SyncResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'SYNC', payload } satisfies SyncMessage)) as unknown;
+  assertResponse(response);
+  return response as SyncResponse;
 }
