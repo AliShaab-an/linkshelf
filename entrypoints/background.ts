@@ -28,6 +28,7 @@ import {
   isRenameSessionMessage,
   isAccountMessage,
   isCloudBackupMessage,
+  isSharedCollectionsMessage,
   isSetLinkTagsMessage,
   isSetLinkReminderMessage,
   isGetParkDuplicatesMessage,
@@ -94,6 +95,8 @@ import { clientNameForPlatform } from '@/domain/account';
 import { createCloudApi } from '@/features/account/cloud-api';
 import { createCloudBackupService } from '@/features/account/cloud-backup-service';
 import { CloudBackupStore } from '@/storage/cloud-backup-store';
+import { createShareApi } from '@/features/account/share-api';
+import { createShareService } from '@/features/account/share-service';
 import { RATE_PROMPT_REVIEW_URL, isRatePromptVisible } from '@/domain/rate-prompt';
 import { MANAGER_PAGE_PATH, type ManagerSection, type SettingsPage } from '@/domain/manager';
 import { TAB_GROUPS_PERMISSION } from '@/domain/tab-groups';
@@ -150,6 +153,13 @@ export default defineBackground(() => {
     store: new CloudBackupStore(new ChromeStorageAdapter()),
     exportBackup: () => repository.exportBackup(),
     clientName,
+    onUnauthorized: () => accounts.refresh(),
+  });
+  // Premium shared collections: read-only public snapshots of a project.
+  const shares = createShareService({
+    accounts: accountStore,
+    api: ACCOUNT_API_BASE_URL ? createShareApi(ACCOUNT_API_BASE_URL) : null,
+    readDatabase: async () => (await repository.exportBackup()).database,
     onUnauthorized: () => accounts.refresh(),
   });
   async function ensureCloudBackupAlarm() {
@@ -532,6 +542,21 @@ export default defineBackground(() => {
         }).then(sendResponse).catch((error) => {
           console.error('LinkShelf account action failed:', error);
           sendResponse({ success: false, account: { status: 'signed_out' }, error: { message: 'LinkShelf could not complete this account action. Try again.' } });
+        });
+        return true;
+      }
+      if (isSharedCollectionsMessage(message)) {
+        const payload = message.payload;
+        const run = () => {
+          switch (payload.action) {
+            case 'state': return shares.state();
+            case 'share': return shares.share(payload);
+            case 'stop': return shares.stop(payload.id);
+          }
+        };
+        void run().then(sendResponse).catch((error) => {
+          console.error('LinkShelf sharing action failed:', error);
+          sendResponse({ success: false, error: { message: 'LinkShelf could not complete this sharing action. Try again.' } });
         });
         return true;
       }

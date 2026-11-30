@@ -17,6 +17,7 @@ import { SnapshotsPanel } from './SnapshotsPanel';
 import { AutoBackupsPanel } from './AutoBackupsPanel';
 import { AccountPanel } from './AccountPanel';
 import { CloudBackupPanel } from './CloudBackupPanel';
+import { SharedCollectionsPanel } from './SharedCollectionsPanel';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
 import { BACKUP_SIZE_LIMIT_LABEL } from '@/domain/constants';
 import { stringifyBackup } from '@/domain/backup';
@@ -271,6 +272,7 @@ export function SettingsSection() {
           chooseAutoBackup(backup, name);
           location.hash = '#settings/data';
         }} />
+        <SharedCollectionsPanel />
       </SettingsGroup>}
 
       {page === 'about' && <SettingsGroup {...about}>
