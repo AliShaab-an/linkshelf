@@ -16,7 +16,7 @@ import { Dropdown } from './ui/Dropdown';
 import { SnapshotsPanel } from './SnapshotsPanel';
 import { AutoBackupsPanel } from './AutoBackupsPanel';
 import { AccountPanel } from './AccountPanel';
-import { CloudBackupPanel } from './CloudBackupPanel';
+import { CloudBackupPanel, CloudProtectionPanel, useCloud } from './CloudBackupPanel';
 import { SharedCollectionsPanel } from './SharedCollectionsPanel';
 import { SyncPanel } from './SyncPanel';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
@@ -33,8 +33,8 @@ import {
 
 type SettingsGroupInfo = { page: SettingsPage; id: string; title: string; description: string };
 const general: SettingsGroupInfo = { page: 'general', id: 'settings-general', title: 'General', description: 'How LinkShelf parks, restores, reminds, and looks.' };
-const data: SettingsGroupInfo = { page: 'data', id: 'settings-data', title: 'Your data', description: 'Back up, import, and export your library. Everything stays on this device.' };
-const accountGroup: SettingsGroupInfo = { page: 'account', id: 'settings-account-group', title: 'Account', description: 'Sign in to your LinkShelf account and see your plan. LinkShelf works fully without one.' };
+const data: SettingsGroupInfo = { page: 'data', id: 'settings-data', title: 'Your data', description: 'Back up, import and export your library. All of this stays on this computer.' };
+const accountGroup: SettingsGroupInfo = { page: 'account', id: 'settings-account-group', title: 'Account', description: 'Your LinkShelf account, plan and Premium features. Everything else works without an account.' };
 const about: SettingsGroupInfo = { page: 'about', id: 'settings-about', title: 'About', description: 'Privacy, permissions, and how to get help.' };
 /** Account appears only in builds that know the LinkShelf backend address. */
 const groups: readonly SettingsGroupInfo[] = ACCOUNT_API_BASE_URL ? [general, data, accountGroup, about] : [general, data, about];
@@ -217,18 +217,18 @@ export function SettingsSection() {
 
       {page === 'data' && <SettingsGroup {...data}>
         <div className="lg:col-span-2">{feedback}</div>
-        <SettingsCard id="settings-backup" title="Backup">
-          <p className="mt-2 text-sm text-slate-600">Export projects, sessions, links, reminders, and settings as readable JSON. Chrome bookmarks are not included.</p>
-          <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Backups can contain sensitive URLs and notes. Store the file securely.</p>
-          <button type="button" className={buttonClass('secondary', 'mt-4 w-full')} disabled={isExporting} onClick={() => void downloadBackup()}>{isExporting ? 'Preparing backup...' : 'Download backup'}</button>
+        <SettingsCard id="settings-backup" title="Backups">
+          <p className="mt-2 text-sm text-slate-600">Download your projects, links, notes, reminders and settings as a file you can keep anywhere. Chrome bookmarks are not included.</p>
+          <button type="button" className={buttonClass('secondary', 'mt-3 w-full')} disabled={isExporting} onClick={() => void downloadBackup()}>{isExporting ? 'Preparing backup...' : 'Download backup'}</button>
+          <p className="mt-2 text-xs text-slate-500">Backup files can contain private addresses and notes. Keep them somewhere safe.</p>
+          <div className="mt-4 border-t border-slate-200 pt-4">
+            <AutoBackupsPanel disabled={isPreviewing || isImporting || preferences.saving || importPreview !== null} onChoose={chooseAutoBackup} />
+          </div>
         </SettingsCard>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4">
-          <AutoBackupsPanel disabled={isPreviewing || isImporting || preferences.saving || importPreview !== null} onChoose={chooseAutoBackup} />
-        </section>
-
-        <SettingsCard id="settings-import" title="Import backup or another tool’s export">
-          <p className="mt-1 text-xs text-slate-500">Accepts LinkShelf JSON backups, and exports from OneTab (text), Session Buddy (JSON), Toby (JSON), Pocket (HTML) and browser bookmarks (HTML), up to {BACKUP_SIZE_LIMIT_LABEL}. Files from other tools are added as a new project; nothing is replaced. Imports must also fit the available Chrome storage space.</p>
+        <SettingsCard id="settings-import" title="Import and export">
+          <h5 className="mt-2 text-sm font-semibold text-slate-900">Import</h5>
+          <p className="mt-1 text-xs text-slate-500">Restore a LinkShelf backup, or bring in links from OneTab, Session Buddy, Toby, Pocket or browser bookmarks (up to {BACKUP_SIZE_LIMIT_LABEL}). Links from other tools are added as a new project; nothing is replaced.</p>
           <label className="mt-3 block cursor-pointer rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-center text-sm font-semibold text-slate-700 hover:bg-slate-100">
             Choose backup file
             <input ref={backupInput} type="file" disabled={isPreviewing || isImporting || preferences.saving} className="sr-only" accept="application/json,.json,.txt,.html,.htm,text/plain,text/html" onChange={(event) => void selectBackup(event.target.files?.[0])} />
@@ -250,31 +250,36 @@ export function SettingsSection() {
             {importPreview.conflicts > 0 && <p className="mt-2 rounded bg-red-100 p-2 text-sm font-semibold text-red-800">{importPreview.conflicts} conflicting record relationship{importPreview.conflicts === 1 ? '' : 's'} must be resolved before this backup can be merged. Nothing will be changed.</p>}
             <div className="mt-3 flex gap-2"><button type="button" className={buttonClass(importPreview.mode === 'replace' ? 'danger' : 'primary', 'flex-1')} disabled={isImporting || importPreview.conflicts > 0} onClick={() => void confirmImport()}>{isImporting ? 'Importing...' : importPreview.mode === 'replace' ? 'Replace LinkShelf data' : 'Confirm merge'}</button><button type="button" className={buttonClass('ghost')} disabled={isImporting} onClick={() => setImportPreview(null)}>Cancel</button></div>
           </InlineConfirmation>}
-        </SettingsCard>
 
-        <SettingsCard id="settings-readable-export" title="Export to read or share">
-          <p className="mt-1 text-xs text-slate-500">Create a Markdown or HTML list of saved and archived links with notes and tags. It is read-only and cannot be imported back. Use Download backup above for a restorable JSON copy.</p>
-          <label className="mt-3 block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor="readable-project">Project</label>
-          <Dropdown id="readable-project" className="mt-1 w-full" value={readableProject} disabled={isExporting} onChange={setReadableProject}
-            options={[{ value: '', label: 'All projects' }, ...readableProjects.map(project => ({ value: project.id, label: project.name }))]} />
-          <label className="mt-3 block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor="readable-format">Format</label>
-          <Dropdown<ExportFormat> id="readable-format" className="mt-1 w-full" value={readableFormat} disabled={isExporting} onChange={setReadableFormat}
-            options={[{ value: 'markdown', label: 'Markdown (.md)' }, { value: 'html', label: 'HTML (.html)' }] satisfies { value: ExportFormat; label: string }[]} />
-          <button type="button" className={buttonClass('secondary', 'mt-3 w-full')} disabled={isExporting} onClick={() => void downloadReadable()}>{isExporting ? 'Preparing export...' : 'Download export'}</button>
+          <div className="mt-4 border-t border-slate-200 pt-4" id="settings-readable-export">
+            <h5 className="text-sm font-semibold text-slate-900">Export to read or share</h5>
+            <p className="mt-1 text-xs text-slate-500">A Markdown or HTML page of your saved links with notes and tags. It cannot be imported back; use Download backup for that.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor="readable-project">Project</label>
+                <Dropdown id="readable-project" className="mt-1 w-full" value={readableProject} disabled={isExporting} onChange={setReadableProject}
+                  options={[{ value: '', label: 'All projects' }, ...readableProjects.map(project => ({ value: project.id, label: project.name }))]} />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor="readable-format">Format</label>
+                <Dropdown<ExportFormat> id="readable-format" className="mt-1 w-full" value={readableFormat} disabled={isExporting} onChange={setReadableFormat}
+                  options={[{ value: 'markdown', label: 'Markdown (.md)' }, { value: 'html', label: 'HTML (.html)' }] satisfies { value: ExportFormat; label: string }[]} />
+              </div>
+            </div>
+            <button type="button" className={buttonClass('secondary', 'mt-3 w-full')} disabled={isExporting} onClick={() => void downloadReadable()}>{isExporting ? 'Preparing export...' : 'Download export'}</button>
+          </div>
         </SettingsCard>
 
         <SnapshotsPanel />
       </SettingsGroup>}
 
-      {page === 'account' && <SettingsGroup {...accountGroup}>
+      {page === 'account' && <SettingsGroup {...accountGroup} layout="account">
         <AccountPanel />
-        <CloudBackupPanel onRestore={(backup, name) => {
+        <PremiumFeatures onRestore={(backup, name) => {
           // The normal import preview (merge or replace, with confirmation) handles the restore.
           chooseAutoBackup(backup, name);
           location.hash = '#settings/data';
         }} />
-        <SyncPanel />
-        <SharedCollectionsPanel />
       </SettingsGroup>}
 
       {page === 'about' && <SettingsGroup {...about}>
@@ -297,12 +302,28 @@ export function SettingsSection() {
   );
 }
 
-function SettingsGroup({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
+function SettingsGroup({ id, title, description, layout = 'cards', children }: { id: string; title: string; description: string; layout?: 'cards' | 'account'; children: ReactNode }) {
   return <section aria-labelledby={`${id}-title`} className="mt-6 scroll-mt-4">
     <h3 id={`${id}-title`} tabIndex={-1} className="text-base font-bold text-slate-900">{title}</h3>
     <p className="mt-0.5 text-sm text-slate-600">{description}</p>
-    {/* Two columns of cards on wide screens; the cards keep their natural height. */}
-    <div className="mt-3 grid items-start gap-4 lg:grid-cols-2">{children}</div>
+    {/* Two columns on wide screens; the cards keep their natural height. Account: the account card beside its feature list. */}
+    <div className={`mt-3 grid items-start gap-4 ${layout === 'cards' ? 'lg:grid-cols-2' : 'lg:grid-cols-[22rem_minmax(0,1fr)]'}`}>{children}</div>
+  </section>;
+}
+
+/** Signed-in accounts: each Premium feature as one row. Cloud protection comes first because sync and backup use it. */
+function PremiumFeatures({ onRestore }: { onRestore: (backup: LinkShelfBackup, name: string) => void }) {
+  const cloud = useCloud();
+  if (cloud.cloud?.status !== 'ready') return null;
+  return <section aria-labelledby="premium-features-title" className="space-y-3">
+    <div>
+      <h4 id="premium-features-title" className="font-semibold text-slate-900">Premium features</h4>
+      <p className="text-sm text-slate-600">Choose a feature to see its details and settings.</p>
+    </div>
+    <CloudProtectionPanel state={cloud} />
+    <SyncPanel cloudVersion={cloud.version} />
+    <CloudBackupPanel state={cloud} onRestore={onRestore} />
+    <SharedCollectionsPanel />
   </section>;
 }
 

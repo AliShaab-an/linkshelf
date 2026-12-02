@@ -3,6 +3,7 @@ import { ACCOUNT_STORAGE_KEY } from '@/domain/account';
 import { CLOUD_BACKUP_STORAGE_KEY } from '@/storage/cloud-backup-store';
 import { SYNC_STORAGE_KEY } from '@/storage/sync-store';
 import { sync, type SyncAction, type SyncView } from '@/messaging/contracts';
+import { FeatureRow, relativeTime } from './FeatureRow';
 import { OperationFeedback } from './ui/OperationFeedback';
 import { buttonClass } from './ui/styles';
 
@@ -11,7 +12,7 @@ type Ready = Extract<SyncView, { status: 'ready' }>;
 const when = (iso: string) => new Date(iso).toLocaleString();
 
 /** Settings › Account › Sync (Premium): keep this library the same on every signed-in computer. */
-export function SyncPanel() {
+export function SyncPanel({ cloudVersion = 0 }: { cloudVersion?: number }) {
   const [view, setView] = useState<SyncView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -52,14 +53,23 @@ export function SyncPanel() {
     return () => { mounted.current = false; clearTimeout(timer); browser.storage.onChanged?.removeListener(changed); };
   }, [run]);
 
+  // Choosing or unlocking cloud protection changes what this card can do.
+  useEffect(() => { if (cloudVersion > 0) void run(null, { action: 'state' }); }, [cloudVersion, run]);
+
   if (!view || view.status !== 'ready') return null;
   const busy = pending !== null;
 
-  return <section aria-labelledby="sync-title" className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-2">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 id="sync-title" className="font-semibold text-slate-900">Sync</h4>
-      {view.enabled && <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">On for this computer</span>}
-    </div>
+  const problem = view.enabled && view.lastRun && view.lastRun.outcome !== 'synced' && view.lastRun.outcome !== 'paused' ? view.lastRun.message : undefined;
+  const summary = !view.enabled
+    ? view.notice ?? (view.entitled ? 'Off on this computer' : 'Keep your library the same on every computer')
+    : view.running ? 'Syncing now…'
+      : problem ? problem
+        : !view.unlocked ? 'Enter your passphrase in Cloud protection'
+          : view.lastSyncedAt ? `Synced ${relativeTime(view.lastSyncedAt)}${view.pending ? ` · ${view.pending} waiting` : ''}` : 'Not synced yet';
+  const badge = !view.entitled && !view.enabled ? 'Premium' : view.enabled ? 'On' : 'Off';
+  const tone = !view.entitled && !view.enabled ? 'premium' as const : problem || (view.notice && !view.enabled) ? 'attention' as const : view.enabled ? 'on' as const : 'off' as const;
+
+  return <FeatureRow id="sync" title="Sync" summary={summary} badge={badge} tone={tone} attention={!!view.notice && !view.enabled}>
     <OperationFeedback pending={pending ?? undefined} message={message} error={error} />
     {view.notice && !view.enabled && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">{view.notice}</p>}
     <Body view={view} busy={busy}
@@ -76,7 +86,7 @@ export function SyncPanel() {
         </div>
       </div> : <button type="button" className={buttonClass('ghost', 'mt-1')} disabled={busy} onClick={() => setConfirmDelete(true)}>Turn off sync everywhere and delete the synced copy</button>}
     </div>}
-  </section>;
+  </FeatureRow>;
 }
 
 function Body({ view, busy, onEnable, onSyncNow, onDisable }: { view: Ready; busy: boolean; onEnable: () => void; onSyncNow: () => void; onDisable: () => void }) {
@@ -93,12 +103,12 @@ function Body({ view, busy, onEnable, onSyncNow, onDisable }: { view: Ready; bus
           ? 'Your cloud protection is Private: everything is encrypted on this computer before it is sent.'
           : view.encryption === 'standard'
             ? 'Your cloud protection is Standard: synced data is encrypted on LinkShelf\'s servers.'
-            : 'Sync uses the same protection as cloud backup.'}</li>
+            : 'Sync uses your cloud protection choice.'}</li>
       </ul>
       {!view.encryption
-        ? <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">First choose how your cloud data is protected in Cloud backup above.</p>
+        ? <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">First choose how your cloud data is protected in Cloud protection above.</p>
         : !view.unlocked
-          ? <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Enter your cloud passphrase in Cloud backup above to sync on this computer.</p>
+          ? <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Enter your passphrase in Cloud protection above to sync on this computer.</p>
           : <button type="button" className={buttonClass('primary')} disabled={busy} onClick={onEnable}>Turn on sync</button>}
     </div>;
   }
@@ -112,7 +122,7 @@ function Body({ view, busy, onEnable, onSyncNow, onDisable }: { view: Ready; bus
     {lastRun && lastRun.outcome !== 'synced' && lastRun.message && <p className={`rounded-lg p-3 text-sm ${lastRun.outcome === 'paused' ? 'bg-slate-50 text-slate-700' : 'bg-amber-50 text-amber-900'}`} role="status">
       {lastRun.message} <span className="text-xs">({when(lastRun.at)})</span>
     </p>}
-    {!view.unlocked && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Enter your cloud passphrase in Cloud backup above to keep syncing on this computer.</p>}
+    {!view.unlocked && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Enter your passphrase in Cloud protection above to keep syncing on this computer.</p>}
     <p className="text-xs text-slate-500">Changes are sent a few seconds after you make them. This computer checks for changes from your other computers every minute and whenever you switch to a Chrome window.</p>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={buttonClass('primary')} disabled={busy || !view.entitled || !view.unlocked} onClick={onSyncNow}>Sync now</button>
