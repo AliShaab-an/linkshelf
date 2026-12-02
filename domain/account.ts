@@ -26,6 +26,16 @@ export const AccountProfileSchema = z.object({
   plan: AccountPlanSchema,
   premiumEndsAt: IsoDateSchema.nullable(),
   entitlements: z.record(z.string(), z.boolean()),
+  /** A paid subscription; missing for trials, hand-given Premium, and older stored profiles. */
+  subscription: z.object({
+    plan: z.enum(['monthly', 'yearly']).nullable(),
+    status: z.string(),
+    renewsAt: IsoDateSchema.nullable(),
+    cancelsAt: IsoDateSchema.nullable(),
+  }).nullable().optional(),
+  /** The account can still start its one free trial on the website. */
+  trialAvailable: z.boolean().optional(),
+  trialDays: z.number().int().positive().optional(),
 });
 export type AccountProfile = z.infer<typeof AccountProfileSchema>;
 
@@ -84,6 +94,14 @@ export const ApiUserSchema = z.object({
   plan: AccountPlanSchema,
   premium_ends_at: IsoDateSchema.nullable(),
   entitlements: z.record(z.string(), z.boolean()),
+  subscription: z.object({
+    plan: z.enum(['monthly', 'yearly']).nullable(),
+    status: z.string(),
+    renews_at: IsoDateSchema.nullable(),
+    cancels_at: IsoDateSchema.nullable(),
+  }).nullable().optional(),
+  trial_available: z.boolean().optional(),
+  trial_days: z.number().int().positive().optional(),
 });
 
 export function profileFromApi(user: z.infer<typeof ApiUserSchema>): AccountProfile {
@@ -95,6 +113,11 @@ export function profileFromApi(user: z.infer<typeof ApiUserSchema>): AccountProf
     plan: user.plan,
     premiumEndsAt: user.premium_ends_at,
     entitlements: user.entitlements,
+    subscription: user.subscription
+      ? { plan: user.subscription.plan, status: user.subscription.status, renewsAt: user.subscription.renews_at, cancelsAt: user.subscription.cancels_at }
+      : null,
+    ...(user.trial_available !== undefined ? { trialAvailable: user.trial_available } : {}),
+    ...(user.trial_days !== undefined ? { trialDays: user.trial_days } : {}),
   };
 }
 

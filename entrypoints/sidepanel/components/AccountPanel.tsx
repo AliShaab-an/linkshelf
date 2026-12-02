@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ACCOUNT_FEATURES, ACCOUNT_FEATURE_LABELS, ACCOUNT_STORAGE_KEY, hasAccountFeature, type AccountView } from '@/domain/account';
+import { ACCOUNT_FEATURES, ACCOUNT_FEATURE_LABELS, ACCOUNT_STORAGE_KEY, hasAccountFeature, type AccountProfile, type AccountView } from '@/domain/account';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
 import {
   cancelAccountSignIn,
@@ -135,7 +135,7 @@ export function AccountPanel() {
           {account.profile.plan === 'premium' ? 'Premium' : 'Free'}
         </span>
       </div>
-      {account.profile.plan === 'premium' && <p className="mt-1 text-xs text-slate-500">{account.profile.premiumEndsAt ? `Until ${new Date(account.profile.premiumEndsAt).toLocaleDateString()}` : 'No end date'}</p>}
+      {account.profile.plan === 'premium' && <p className="mt-1 text-xs text-slate-500">{planSummary(account.profile)}</p>}
       <ul className="mt-3 space-y-2">
         {ACCOUNT_FEATURES.map(feature => {
           const unlocked = hasAccountFeature(account, feature);
@@ -147,9 +147,29 @@ export function AccountPanel() {
           </li>;
         })}
       </ul>
-      {account.profile.plan === 'free' && <p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">Premium is coming soon.</p>}
+      {account.profile.plan === 'free' && <div className="mt-3 space-y-2 rounded-lg bg-blue-50 p-3" data-testid="plan-upgrade">
+        <p className="text-xs text-blue-900">Premium adds sync, cloud backup and shared collections, from $3 a month billed yearly. Everything on this device stays free.</p>
+        <a className={buttonClass('primary', 'w-full')} href={`${ACCOUNT_API_BASE_URL}/settings/plan`} target="_blank" rel="noreferrer">
+          {account.profile.trialAvailable ? `Try Premium free for ${account.profile.trialDays ?? 14} days` : 'Upgrade to Premium'}
+        </a>
+        {account.profile.trialAvailable && <p className="text-xs text-blue-900">No card needed. Opens your account on the LinkShelf website.</p>}
+      </div>}
+      {account.profile.subscription && <a className={buttonClass('secondary', 'mt-3 w-full')} href={`${ACCOUNT_API_BASE_URL}/settings/plan`} target="_blank" rel="noreferrer">Manage subscription</a>}
       <p className="mt-3 text-xs text-slate-500">Updated {new Date(account.refreshedAt).toLocaleString()}</p>
       <button type="button" className={buttonClass('quiet', 'mt-2 w-full')} disabled={busy !== null} onClick={() => void run('refreshing', refreshAccount)}>Refresh plan</button>
     </section>}
   </>;
+}
+
+/** "Yearly · renews on …", "Monthly · ends on …", or the end of a trial or hand-given Premium. */
+function planSummary(profile: AccountProfile): string {
+  const date = (iso: string) => new Date(iso).toLocaleDateString();
+  const subscription = profile.subscription;
+  if (subscription) {
+    const plan = subscription.plan === 'yearly' ? 'Yearly' : 'Monthly';
+    if (subscription.status === 'past_due') return `${plan} · payment due: update your payment method`;
+    if (subscription.cancelsAt) return `${plan} · ends on ${date(subscription.cancelsAt)}`;
+    return subscription.renewsAt ? `${plan} · renews on ${date(subscription.renewsAt)}` : plan;
+  }
+  return profile.premiumEndsAt ? `Until ${date(profile.premiumEndsAt)}` : 'No end date';
 }
