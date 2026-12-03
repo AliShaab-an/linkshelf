@@ -3,6 +3,7 @@ import { ACCOUNT_STORAGE_KEY } from '@/domain/account';
 import { SHARE_EXPIRY_OPTIONS } from '@/domain/shared-collections';
 import { sharedCollections, type SharedCollectionsAction, type SharedCollectionsResponse, type ShareView } from '@/messaging/contracts';
 import { Dropdown } from './ui/Dropdown';
+import { FeatureRow } from './FeatureRow';
 import { OperationFeedback } from './ui/OperationFeedback';
 import { buttonClass } from './ui/styles';
 
@@ -45,8 +46,14 @@ export function SharedCollectionsPanel() {
 
   if (!view || view.status !== 'ready') return null;
 
-  return <section aria-labelledby="shared-collections-title" className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-2">
-    <h4 id="shared-collections-title" className="font-semibold text-slate-900">Shared collections</h4>
+  const live = view.shares.filter(share => !share.expired);
+  const views = view.shares.reduce((total, share) => total + share.views, 0);
+  const summary = view.shares.length === 0
+    ? (view.entitled ? 'Nothing shared yet' : 'Share a project as a read-only link')
+    : `${live.length} ${live.length === 1 ? 'link' : 'links'} shared · ${views} ${views === 1 ? 'view' : 'views'}`;
+
+  return <FeatureRow id="shared-collections" title="Shared collections" summary={summary}
+    badge={!view.entitled ? 'Premium' : live.length ? `${live.length} shared` : undefined} tone={!view.entitled ? 'premium' : 'on'}>
     <OperationFeedback pending={pending ?? undefined} message={message} error={error} />
     {view.entitled
       ? <ShareForm view={view} busy={pending !== null} onShare={(projectId, includeNotes, expiry) => void run('Sharing…', {
@@ -61,7 +68,7 @@ export function SharedCollectionsPanel() {
     {view.shares.length > 0 && <SharesList view={view} busy={pending !== null}
       onUpdate={share => void run('Updating…', { action: 'share', projectId: share.projectId, includeNotes: share.includeNotes }, () => setMessage('Shared copy updated. The link stays the same.'))}
       onStop={id => void run('Stopping…', { action: 'stop', id }, () => setMessage('Stopped sharing. The link no longer works.'))} />}
-  </section>;
+  </FeatureRow>;
 }
 
 function ShareForm({ view, busy, onShare }: { view: Ready; busy: boolean; onShare: (projectId: string, includeNotes: boolean, expiry: Expiry) => void }) {

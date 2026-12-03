@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ACCOUNT_FEATURES, ACCOUNT_FEATURE_LABELS, ACCOUNT_STORAGE_KEY, hasAccountFeature, type AccountProfile, type AccountView } from '@/domain/account';
+import { ACCOUNT_STORAGE_KEY, type AccountProfile, type AccountView } from '@/domain/account';
 import { ACCOUNT_API_BASE_URL } from '@/features/account/account-config';
 import {
   cancelAccountSignIn,
@@ -20,7 +20,7 @@ const POLL_EVERY_MS = 2000;
 
 type Busy = 'loading' | 'starting' | 'refreshing' | 'signing-out' | null;
 
-/** Settings › Account: sign in, see the plan and which features it unlocks, and sign out. */
+/** Settings › Account: sign in, see the plan, and sign out. The Premium features follow as their own rows. */
 export function AccountPanel() {
   const [account, setAccount] = useState<AccountView | null>(null);
   const [busy, setBusy] = useState<Busy>('loading');
@@ -93,7 +93,7 @@ export function AccountPanel() {
     <div className="lg:col-span-2"><OperationFeedback pending={pendingText} message={message} error={error} /></div>
 
     <section aria-labelledby="settings-account-title" className="rounded-xl border border-slate-200 bg-white p-4">
-      <h4 id="settings-account-title" className="font-semibold text-slate-900">Your account</h4>
+      <h4 id="settings-account-title" className="font-semibold text-slate-900">{account?.status === 'signed_in' ? 'Account and plan' : 'Your account'}</h4>
 
       {account?.status === 'signed_out' && <>
         <p className="mt-2 text-sm text-slate-600">Sign in to use Premium features such as cloud backup. Everything else keeps working on this device without an account.</p>
@@ -114,51 +114,53 @@ export function AccountPanel() {
         </div>
       </>}
 
-      {account?.status === 'signed_in' && <>
-        <dl className="mt-3 space-y-1 text-sm">
-          <div className="flex justify-between gap-3"><dt className="text-slate-500">Name</dt><dd className="truncate font-semibold text-slate-900">{account.profile.name}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-slate-500">Email</dt><dd className="truncate font-semibold text-slate-900">{account.profile.email}</dd></div>
-        </dl>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <a className={buttonClass('secondary', 'flex-1')} href={`${ACCOUNT_API_BASE_URL}/settings/profile`} target="_blank" rel="noreferrer">Manage account</a>
-          <button type="button" className={buttonClass('danger-outline')} disabled={busy !== null} onClick={() => void run('signing-out', signOutAccount)}>Sign out</button>
-        </div>
-      </>}
+      {account?.status === 'signed_in' && <SignedIn account={account} busy={busy !== null}
+        onRefresh={() => void run('refreshing', refreshAccount)} onSignOut={() => void run('signing-out', signOutAccount)} />}
 
-      {account && account.status !== 'unavailable' && <a className={buttonClass('quiet', 'mt-2 w-full')} href={ACCOUNT_API_BASE_URL ?? undefined} target="_blank" rel="noreferrer">Visit the LinkShelf website</a>}
+      {account && (account.status === 'signed_out' || account.status === 'pending') && <a className={buttonClass('quiet', 'mt-2 w-full')} href={ACCOUNT_API_BASE_URL ?? undefined} target="_blank" rel="noreferrer">Visit the LinkShelf website</a>}
     </section>
-
-    {account?.status === 'signed_in' && <section aria-labelledby="settings-plan-title" className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h4 id="settings-plan-title" className="font-semibold text-slate-900">Plan</h4>
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${account.profile.plan === 'premium' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'}`} data-testid="account-plan">
-          {account.profile.plan === 'premium' ? 'Premium' : 'Free'}
-        </span>
-      </div>
-      {account.profile.plan === 'premium' && <p className="mt-1 text-xs text-slate-500">{planSummary(account.profile)}</p>}
-      <ul className="mt-3 space-y-2">
-        {ACCOUNT_FEATURES.map(feature => {
-          const unlocked = hasAccountFeature(account, feature);
-          return <li key={feature} className="flex items-start gap-2 text-sm">
-            <span aria-hidden="true" className={`mt-0.5 font-bold ${unlocked ? 'text-emerald-600' : 'text-slate-400'}`}>{unlocked ? '✓' : '–'}</span>
-            <span><span className="font-semibold text-slate-900">{ACCOUNT_FEATURE_LABELS[feature].title}</span>
-              <span className="sr-only">{unlocked ? ' (included)' : ' (not included)'}</span>
-              <span className="block text-xs text-slate-500">{ACCOUNT_FEATURE_LABELS[feature].description}</span></span>
-          </li>;
-        })}
-      </ul>
-      {account.profile.plan === 'free' && <div className="mt-3 space-y-2 rounded-lg bg-blue-50 p-3" data-testid="plan-upgrade">
-        <p className="text-xs text-blue-900">Premium adds sync, cloud backup and shared collections, from $3 a month billed yearly. Everything on this device stays free.</p>
-        <a className={buttonClass('primary', 'w-full')} href={`${ACCOUNT_API_BASE_URL}/settings/plan`} target="_blank" rel="noreferrer">
-          {account.profile.trialAvailable ? `Try Premium free for ${account.profile.trialDays ?? 14} days` : 'Upgrade to Premium'}
-        </a>
-        {account.profile.trialAvailable && <p className="text-xs text-blue-900">No card needed. Opens your account on the LinkShelf website.</p>}
-      </div>}
-      {account.profile.subscription && <a className={buttonClass('secondary', 'mt-3 w-full')} href={`${ACCOUNT_API_BASE_URL}/settings/plan`} target="_blank" rel="noreferrer">Manage subscription</a>}
-      <p className="mt-3 text-xs text-slate-500">Updated {new Date(account.refreshedAt).toLocaleString()}</p>
-      <button type="button" className={buttonClass('quiet', 'mt-2 w-full')} disabled={busy !== null} onClick={() => void run('refreshing', refreshAccount)}>Refresh plan</button>
-    </section>}
   </>;
+}
+
+/** Who is signed in, their plan, and what to do next: one card. */
+function SignedIn({ account, busy, onRefresh, onSignOut }: {
+  account: Extract<AccountView, { status: 'signed_in' }>; busy: boolean; onRefresh: () => void; onSignOut: () => void;
+}) {
+  const { profile } = account;
+  const premium = profile.plan === 'premium';
+  const initials = profile.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || '?';
+  const planUrl = `${ACCOUNT_API_BASE_URL}/settings/plan`;
+
+  return <div className="mt-3 space-y-4">
+    <div className="flex items-center gap-3">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-blue-700 text-sm font-bold text-white">{initials}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold text-slate-900">{profile.name}</p>
+        <p className="truncate text-sm text-slate-600">{profile.email}</p>
+      </div>
+      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${premium ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'}`} data-testid="account-plan">
+        {premium ? 'Premium' : 'Free'}
+      </span>
+    </div>
+
+    {premium
+      ? <p className="text-sm text-slate-600">{planSummary(profile)}</p>
+      : <div className="space-y-2 rounded-lg bg-blue-50 p-3" data-testid="plan-upgrade">
+        <p className="text-sm text-blue-900">Premium adds sync between computers, cloud backup and shared collections, from $3 a month billed yearly. Everything on this computer stays free.</p>
+        <a className={buttonClass('primary')} href={planUrl} target="_blank" rel="noreferrer">
+          {profile.trialAvailable ? `Try Premium free for ${profile.trialDays ?? 14} days` : 'Upgrade to Premium'}
+        </a>
+        {profile.trialAvailable && <p className="text-xs text-blue-900">No card needed. Opens your account on the LinkShelf website.</p>}
+      </div>}
+
+    <div className="flex flex-wrap items-center gap-2">
+      {profile.subscription && <a className={buttonClass('secondary')} href={planUrl} target="_blank" rel="noreferrer">Manage subscription</a>}
+      <a className={buttonClass('secondary')} href={`${ACCOUNT_API_BASE_URL}/dashboard`} target="_blank" rel="noreferrer">Open your account</a>
+      <button type="button" className={buttonClass('danger-outline')} disabled={busy} onClick={onSignOut}>Sign out</button>
+      <button type="button" className={buttonClass('quiet', 'ml-auto')} disabled={busy} onClick={onRefresh}
+        title={`Plan checked ${new Date(account.refreshedAt).toLocaleString()}`}>Refresh plan</button>
+    </div>
+  </div>;
 }
 
 /** "Yearly · renews on …", "Monthly · ends on …", or the end of a trial or hand-given Premium. */
