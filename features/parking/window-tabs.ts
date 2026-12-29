@@ -8,6 +8,7 @@ export interface WindowTabSnapshot {
   index: number;
   active: boolean;
   pinned: boolean;
+  favIconUrl?: string;
 }
 
 function getTabStatus(tab: WindowTabSnapshot): {
@@ -47,6 +48,8 @@ export function classifyWindowTabs(
         index: tab.index,
         active: tab.active,
         pinned: tab.pinned,
+        // Only web addresses, as when the tab is saved; Chrome's own pages use internal ones.
+        ...(/^https?:/.test(tab.favIconUrl ?? '') ? { faviconUrl: tab.favIconUrl } : {}),
         ...getTabStatus(tab),
       };
     })

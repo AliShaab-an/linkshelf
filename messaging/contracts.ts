@@ -201,6 +201,7 @@ export interface WindowTabCandidate {
   index: number;
   active: boolean;
   pinned: boolean;
+  faviconUrl?: string;
   status: WindowTabStatus;
   reason?: string;
 }

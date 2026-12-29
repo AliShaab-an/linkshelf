@@ -183,7 +183,7 @@ try {
     await page.keyboard.press('Enter');
     assert.equal(await actions.count(), 1);
     assert.equal(await firstMore.getAttribute('aria-expanded'), 'false');
-    await heading('Saved').click();
+    await backdrop();
     await actions.waitFor({ state: 'hidden' });
     await firstMore.focus();
     await page.keyboard.press('Enter');

@@ -1,4 +1,5 @@
 import type { NativeBookmarkResult } from '@/messaging/contracts';
+import { Icon } from './ui/Icon';
 import { buttonClass } from './ui/styles';
 
 interface NativeBookmarkCardProps {
@@ -22,21 +23,15 @@ export function NativeBookmarkCard({
   }
 
   return (
-    <article id={cardId} className="rounded-xl border border-blue-200 bg-blue-50/40 p-3.5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 break-words font-semibold leading-snug" dir="auto">{bookmark.title}</h3>
-        <span className="shrink-0 rounded-full bg-blue-100 px-2 py-1 text-[11px] font-bold text-blue-800">
-          Chrome bookmark
-        </span>
+    <article id={cardId} className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white py-1.5 ps-3 pe-1.5">
+      <Icon name="bookmark" className="size-5 shrink-0 text-blue-700" />
+      <div className="min-w-0 flex-1 py-1">
+        <h3 className="line-clamp-2 wrap-anywhere text-left text-sm font-semibold leading-snug text-slate-900" dir="auto">{bookmark.title}</h3>
+        <p className="mt-0.5 truncate text-xs text-slate-600">{domain}</p>
       </div>
-      <p className="mt-1 truncate text-sm text-slate-500">{domain}</p>
-      <button
-        type="button"
-        className={buttonClass('primary', 'mt-3 w-full')}
-        disabled={isOpening}
-        onClick={onOpen}
-      >
-        {isOpening ? 'Opening...' : 'Open Chrome bookmark'}
+      <button type="button" className={buttonClass('quiet', 'shrink-0')} aria-label={isOpening ? undefined : 'Open Chrome bookmark'}
+        disabled={isOpening} onClick={onOpen}>
+        {isOpening ? 'Opening…' : 'Open'}
       </button>
     </article>
   );

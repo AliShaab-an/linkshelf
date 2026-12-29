@@ -7,6 +7,8 @@ import {
   toLocalDateTimeInputValue,
 } from '@/domain/reminders';
 import type { Project } from '@/domain/schemas';
+import { snoozePresets } from '@/domain/snooze';
+import { Icon } from '@/entrypoints/sidepanel/components/ui/Icon';
 import { getParkDuplicates, getSettings, parkCurrentTab } from '@/messaging/contracts';
 
 type ParkStatus = 'idle' | 'parking' | 'success' | 'partial' | 'error';
@@ -111,6 +113,7 @@ export function ParkCurrentTabForm({ tabId }: { tabId: number }) {
     } finally { pending.current = false; }
   }
 
+  const reminderPresets = snoozePresets().map(preset => ({ ...preset, local: toLocalDateTimeInputValue(preset.at) }));
   const minimumReminder = toLocalDateTimeInputValue(
     new Date(Date.now() + 60_000),
   );
@@ -130,16 +133,21 @@ export function ParkCurrentTabForm({ tabId }: { tabId: number }) {
           <label className="mt-1 flex items-start gap-2 text-sm"><input type="radio" name="duplicate-mode" className="mt-1 accent-blue-700" checked={duplicateMode === 'park'} onChange={() => setDuplicateMode('park')} /><span>Save it again</span></label>
         </fieldset>}
 
-        <details className="mt-1">
-          <summary className="min-h-10 content-center rounded text-sm font-medium text-blue-700">
-            Add note or reminder
+        <details className="group mt-1">
+          <summary className="flex min-h-10 list-none items-center gap-1 rounded text-sm font-medium text-blue-700">
+            <Icon name="chevron" className="size-4 -rotate-90 group-open:rotate-0" />Add note or reminder
             {note.trim() || reminderLocal ? <span className="ms-1 text-xs text-slate-600">· {note.trim() && reminderLocal ? 'Both added' : note.trim() ? 'Note added' : 'Reminder set'}</span> : null}
           </summary>
-          <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+          <div className="pb-1">
             <label className="block text-sm font-medium" htmlFor="note">Note</label>
-            <textarea id="note" rows={2} className="mt-1 w-full resize-y rounded-lg border border-slate-300 px-2.5 py-2 text-sm" value={note} onChange={(event) => setNote(event.target.value)} />
+            <textarea id="note" rows={2} className="mt-1 w-full resize-y rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm" value={note} onChange={(event) => setNote(event.target.value)} />
             <label className="mt-2 block text-sm font-medium" htmlFor="reminder">Reminder</label>
-            <input id="reminder" type="datetime-local" className="mt-1 min-w-0 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" min={minimumReminder} value={reminderLocal} onChange={(event) => setReminderLocal(event.target.value)} />
+            <div role="group" aria-label="Quick reminders" className="mt-1 flex flex-wrap gap-1.5">
+              {reminderPresets.map(preset => <button key={preset.id} type="button" aria-pressed={reminderLocal === preset.local}
+                className={`min-h-9 flex-1 whitespace-nowrap rounded-lg border px-2 text-xs font-semibold ${reminderLocal === preset.local ? 'border-blue-700 bg-blue-50 text-blue-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+                onClick={() => setReminderLocal(reminderLocal === preset.local ? '' : preset.local)}>{preset.label}</button>)}
+            </div>
+            <input id="reminder" type="datetime-local" className="mt-1.5 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm" min={minimumReminder} value={reminderLocal} onChange={(event) => setReminderLocal(event.target.value)} />
             <p className="mt-1 text-xs text-slate-600">Uses your local time.</p>
           </div>
         </details>

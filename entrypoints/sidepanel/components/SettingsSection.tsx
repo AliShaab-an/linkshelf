@@ -216,7 +216,7 @@ export function SettingsSection() {
       </SettingsGroup>}
 
       {page === 'data' && <SettingsGroup {...data}>
-        <div className="lg:col-span-2">{feedback}</div>
+        <div className="[column-span:all]">{feedback}</div>
         <SettingsCard id="settings-backup" title="Backups">
           <p className="mt-2 text-sm text-slate-600">Download your projects, links, notes, reminders and settings as a file you can keep anywhere. Chrome bookmarks are not included.</p>
           <button type="button" className={buttonClass('secondary', 'mt-3 w-full')} disabled={isExporting} onClick={() => void downloadBackup()}>{isExporting ? 'Preparing backup...' : 'Download backup'}</button>
@@ -256,12 +256,12 @@ export function SettingsSection() {
             <p className="mt-1 text-xs text-slate-500">A Markdown or HTML page of your saved links with notes and tags. It cannot be imported back; use Download backup for that.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor="readable-project">Project</label>
+                <label className="block text-sm font-medium text-slate-700" htmlFor="readable-project">Project</label>
                 <Dropdown id="readable-project" className="mt-1 w-full" value={readableProject} disabled={isExporting} onChange={setReadableProject}
                   options={[{ value: '', label: 'All projects' }, ...readableProjects.map(project => ({ value: project.id, label: project.name }))]} />
               </div>
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor="readable-format">Format</label>
+                <label className="block text-sm font-medium text-slate-700" htmlFor="readable-format">Format</label>
                 <Dropdown<ExportFormat> id="readable-format" className="mt-1 w-full" value={readableFormat} disabled={isExporting} onChange={setReadableFormat}
                   options={[{ value: 'markdown', label: 'Markdown (.md)' }, { value: 'html', label: 'HTML (.html)' }] satisfies { value: ExportFormat; label: string }[]} />
               </div>
@@ -306,8 +306,8 @@ function SettingsGroup({ id, title, description, layout = 'cards', children }: {
   return <section aria-labelledby={`${id}-title`} className="mt-6 scroll-mt-4">
     <h3 id={`${id}-title`} tabIndex={-1} className="text-base font-bold text-slate-900">{title}</h3>
     <p className="mt-0.5 text-sm text-slate-600">{description}</p>
-    {/* Two columns on wide screens; the cards keep their natural height. Account: the account card beside its feature list. */}
-    <div className={`mt-3 grid items-start gap-4 ${layout === 'cards' ? 'lg:grid-cols-2' : 'lg:grid-cols-[22rem_minmax(0,1fr)]'}`}>{children}</div>
+    {/* Two columns on wide screens, filled top to bottom so neither is left half empty. Account: the account card beside its feature list. */}
+    <div className={`mt-3 ${layout === 'cards' ? 'gap-4 lg:columns-2' : 'grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]'}`}>{children}</div>
   </section>;
 }
 
@@ -328,8 +328,8 @@ function PremiumFeatures({ onRestore }: { onRestore: (backup: LinkShelfBackup, n
 }
 
 function SettingsCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return <section aria-labelledby={`${id}-title`} className="rounded-xl border border-slate-200 bg-white p-4">
-    <h4 id={`${id}-title`} className="font-semibold text-slate-900">{title}</h4>
+  return <section aria-labelledby={`${id}-title`} className="mb-4 break-inside-avoid rounded-xl border border-slate-200 bg-white p-4">
+    <h4 id={`${id}-title`} className="text-base font-semibold text-slate-900">{title}</h4>
     {children}
   </section>;
 }

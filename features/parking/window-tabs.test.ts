@@ -46,4 +46,11 @@ describe('classifyWindowTabs', () => {
       ]),
     ).toEqual([]);
   });
+
+  it('passes on web favicons only', () => {
+    const tab = { id: 1, title: 'Page', url: 'https://example.com', index: 0, active: false, pinned: false };
+    expect(classifyWindowTabs([{ ...tab, favIconUrl: 'https://example.com/icon.png' }])[0].faviconUrl).toBe('https://example.com/icon.png');
+    expect(classifyWindowTabs([{ ...tab, favIconUrl: 'chrome://favicon/x' }])[0]).not.toHaveProperty('faviconUrl');
+    expect(classifyWindowTabs([tab])[0]).not.toHaveProperty('faviconUrl');
+  });
 });

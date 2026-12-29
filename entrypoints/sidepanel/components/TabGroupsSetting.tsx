@@ -56,7 +56,7 @@ export function TabGroupsSetting() {
   const prefix = useId();
   const locked = working || granted === undefined;
 
-  return <section aria-labelledby={`${prefix}-label`} className="rounded-xl border border-slate-200 bg-white p-4">
+  return <section aria-labelledby={`${prefix}-label`} className="mb-4 break-inside-avoid rounded-xl border border-slate-200 bg-white p-4">
     <h4 className="font-semibold text-slate-900">Tab groups</h4>
     <label className={`mt-2 flex min-h-11 items-center justify-between gap-3 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
       <span className="text-sm font-medium">

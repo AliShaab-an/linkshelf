@@ -1,5 +1,12 @@
 /* Component classes used by both the sidebar/Manager and the toolbar popup, so neither is missing them. */
 @reference "tailwindcss";
+
+/* Chrome sets extension pages to `font-size: 75%`, which made headings without a size of their own smaller
+   than the text under them. Its stylesheet is not in a cascade layer, so this rule can not be in one either. */
+body {
+  font-size: 0.9375rem;
+}
+
 @layer components {
   .dropdown-trigger {
     @apply inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50;

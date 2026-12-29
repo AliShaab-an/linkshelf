@@ -12,6 +12,22 @@ export function managerSectionFromHash(hash: string): ManagerSection {
   return parsed.success ? parsed.data : 'home';
 }
 
+/** The Manager address that shows one project in the Library. */
+export function managerProjectHash(projectId: string): string {
+  return `#library/${encodeURIComponent(projectId)}`;
+}
+
+/** The project named after the slash in `#library/<id>`, if any. */
+export function projectFromHash(hash: string): string | undefined {
+  const [section, project] = hash.replace(/^#/, '').split('/');
+  if (section !== 'library' || !project) return undefined;
+  try {
+    return decodeURIComponent(project);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The pages inside Settings. */
 export const SettingsPageSchema = z.enum(['general', 'data', 'account', 'about']);
 export type SettingsPage = z.infer<typeof SettingsPageSchema>;

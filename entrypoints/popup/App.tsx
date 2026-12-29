@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '@/entrypoints/sidepanel/components/ui/Icon';
 import { buttonClass } from '@/entrypoints/sidepanel/components/ui/styles';
 import { getDomain, isEligibleUrl } from '@/domain/url';
 import { ActiveTabCard } from './components/ActiveTabCard';
@@ -9,6 +10,7 @@ interface ActiveTab {
   id: number;
   title: string;
   domain: string;
+  faviconUrl?: string;
   isEligible: boolean;
 }
 
@@ -31,8 +33,13 @@ function App() {
   const [openingSidebar, setOpeningSidebar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebarError, setSidebarError] = useState<string | null>(null);
+  const [shortcut, setShortcut] = useState('');
 
   useEffect(() => {
+    // The person may have changed or removed the shortcut, so show what Chrome has now.
+    void browser.commands?.getAll()
+      .then(commands => setShortcut(commands.find(command => command.name === 'park-current-tab')?.shortcut ?? ''))
+      .catch(() => undefined);
     void browser.tabs
       .query({ active: true, currentWindow: true })
       .then(([tab]) => {
@@ -44,6 +51,8 @@ function App() {
           id: tab.id,
           title: tab.title || 'Untitled tab',
           domain: getDomain(tab.url),
+          // Chrome's own pages use internal icon addresses; only web ones can be shown.
+          ...(/^https?:/.test(tab.favIconUrl ?? '') ? { faviconUrl: tab.favIconUrl } : {}),
           isEligible: isEligibleUrl(tab.url),
         });
       })
@@ -73,9 +82,9 @@ function App() {
   }
 
   return (
-    <main className="box-border w-[360px] max-w-full bg-slate-50 p-4 font-sans text-slate-900">
+    <main className="box-border w-[360px] max-w-full bg-slate-50 p-3.5 font-sans text-slate-900">
       <header className="mb-3 flex items-center gap-2.5">
-        <img src="/icon/48.png" alt="" className="size-8 rounded-lg" />
+        <img src="/icon/48.png" alt="" className="size-7 rounded-lg" />
         <h1 className="text-base font-bold">Park this tab</h1>
       </header>
 
@@ -87,16 +96,20 @@ function App() {
           <ActiveTabCard
             title={activeTab.title}
             domain={activeTab.domain}
+            faviconUrl={activeTab.faviconUrl}
             isEligible={activeTab.isEligible}
           />
           {activeTab.isEligible && <ParkCurrentTabForm tabId={activeTab.id} />}
         </>
       )}
       {windowId !== undefined && <>
-        <button type="button" className={buttonClass('quiet', 'mt-2 w-full')}
+        <button type="button" className={buttonClass('ghost', 'mt-1.5 w-full')}
           disabled={openingSidebar} onClick={() => void openSidePanel()}>
-          {openingSidebar ? 'Opening sidebar…' : 'Open sidebar'}
+          <Icon name="sidebar" className="size-4" />{openingSidebar ? 'Opening sidebar…' : 'Open sidebar'}
         </button>
+        {shortcut && activeTab?.isEligible && <p className="mt-2 border-t border-slate-200 pt-2 text-center text-xs text-slate-600">
+          <kbd className="font-sans font-semibold text-slate-800">{shortcut}</kbd> parks a tab without opening this
+        </p>}
         {sidebarError && <p className="mt-1 text-sm text-red-800" role="alert">{sidebarError}</p>}
       </>}
     </main>

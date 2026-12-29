@@ -57,7 +57,7 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
       options={restoreModes} onChange={mode => savePreference('restoring', { defaultRestoreMode: mode })} />
   </div>;
 
-  return <div className={compact ? 'space-y-2' : 'space-y-3'}>
+  return <div className={compact ? 'space-y-2' : undefined}>
     <PreferenceGroup title="Reminders" compact={compact}>
       <label className={`flex min-h-11 items-center justify-between gap-3 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
         <span className="text-sm font-medium">
@@ -120,8 +120,8 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
 
 function PreferenceGroup({ title, compact, children }: { title: string; compact: boolean; children: ReactNode }) {
   if (compact) return <div className="border-t border-slate-200 pt-2">{children}</div>;
-  return <section className="rounded-xl border border-slate-200 bg-white p-3">
-    <h4 className="mb-2 font-semibold text-slate-900">{title}</h4>
+  return <section className="mb-4 break-inside-avoid rounded-xl border border-slate-200 bg-white p-4">
+    <h4 className="mb-2 text-base font-semibold text-slate-900">{title}</h4>
     {children}
   </section>;
 }

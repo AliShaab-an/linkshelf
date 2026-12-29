@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { buttonClass } from './ui/styles';
+import { buttonClass, listPanel } from './ui/styles';
 import type { SavedLink } from '@/domain/schemas';
 import { deleteFromTrash, emptyTrash, getTrash, restoreFromTrash, type TrashResponse } from '@/messaging/contracts';
 import { OperationFeedback } from './ui/OperationFeedback';
@@ -78,12 +78,12 @@ export function TrashPanel() {
         <button type="button" className={buttonClass('ghost')} disabled={busy} onClick={() => setConfirming(undefined)}>Cancel</button>
       </div>
     </div>}
-    {loaded && links.length === 0 && <EmptyState title="The bin is empty">Links you remove come here first, so a mistake can be undone.</EmptyState>}
-    {shown.length > 0 && <ul aria-label="Removed links" className="space-y-2">
-      {shown.map((link) => <li key={link.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+    {loaded && links.length === 0 && <EmptyState icon="trash" title="The bin is empty">Links you remove come here first, so a mistake can be undone.</EmptyState>}
+    {shown.length > 0 && <ul aria-label="Removed links" className={listPanel}>
+      {shown.map((link) => <li key={link.id} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
         <LinkFavicon link={link} />
         <div className="min-w-0 flex-1 basis-56">
-          <p className="truncate text-sm font-semibold text-slate-900" dir="auto" title={link.title}>{link.title}</p>
+          <p className="truncate text-left text-sm font-semibold text-slate-900" dir="auto" title={link.title}>{link.title}</p>
           <p className="truncate text-xs text-slate-600">{link.domain} · Removed {dateFormatter.format(new Date(link.removedAt ?? link.updatedAt))} · {daysLeft(link, retentionDays) === 0 ? 'deleted soon' : `${plural(daysLeft(link, retentionDays), 'day')} left`}</p>
         </div>
         {confirming === link.id

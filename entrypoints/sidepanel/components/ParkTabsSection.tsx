@@ -7,6 +7,9 @@ import { Modal } from './ui/Modal';
 import { OperationWarnings } from './ui/OperationWarnings';
 import { Button } from './ui/Button';
 import { Dropdown } from './ui/Dropdown';
+import { Icon } from './ui/Icon';
+import { iconButton, listPanel } from './ui/styles';
+import { LinkFavicon } from './SavedLinkCard';
 import { parkingOutcome, type SavedSessionTarget } from '../parking-outcome';
 
 export function ParkTabsSection({ initialProjectId, onViewSession }: { initialProjectId?: string; onViewSession(target: SavedSessionTarget): void }) {
@@ -46,13 +49,14 @@ export function ParkTabsSection({ initialProjectId, onViewSession }: { initialPr
 
   function renderTab(tab: WindowTabCandidate) {
     return <li key={tab.id}>
-      <label className={`flex min-h-12 items-start gap-3 rounded-xl border p-3 ${selected.has(tab.id) ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-white'}`}>
-        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-blue-700" aria-label={`Select ${tab.title}`}
+      <label className={`flex min-h-12 items-center gap-3 px-3 py-2 ${selected.has(tab.id) ? 'bg-blue-50' : tab.status === 'eligible' ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
+        <input type="checkbox" className="size-4 shrink-0 accent-blue-700" aria-label={`Select ${tab.title}`}
           checked={selected.has(tab.id)} disabled={tab.status !== 'eligible' || loading || !!loadError || pending}
           onChange={() => choose(selected.has(tab.id) ? selectedIds.filter(id => id !== tab.id) : [...selectedIds, tab.id])} />
+        <LinkFavicon link={tab} />
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm font-semibold">{tab.title}</span>
-          <span className="block break-all text-xs text-slate-600">{tab.domain}</span>
+          <span className="line-clamp-2 wrap-anywhere text-left text-sm font-semibold leading-snug" dir="auto" title={tab.title}>{tab.title}</span>
+          <span className="block truncate text-xs text-slate-600">{tab.domain}</span>
           {tab.reason && <span className="mt-1 block text-xs text-slate-600">{tab.reason}</span>}
         </span>
         {tab.status !== 'eligible' && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold capitalize">{tab.status}</span>}
@@ -166,10 +170,10 @@ export function ParkTabsSection({ initialProjectId, onViewSession }: { initialPr
 
   return <>
     <SectionHeader headingRef={sectionHeading} title="Park tabs" description="Choose tabs in this window to save together."
-      action={<Button ref={refreshButton} type="button" disabled={loading || pending} onClick={() => {
+      action={<button ref={refreshButton} type="button" className={iconButton} aria-label="Refresh" title="Refresh the list of tabs" disabled={loading || pending} onClick={() => {
         setSelectedNotice('');
         void loadTabs();
-      }}>Refresh</Button>} />
+      }}><Icon name="refresh" className="size-4.5" /></button>} />
 
     {result && <section aria-labelledby="parking-result-title" className={`mb-4 rounded-xl border p-4 ${result.unconfirmed ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
       <h3 ref={resultHeading} tabIndex={-1} id="parking-result-title" className="font-semibold text-slate-900">{result.target ? 'Parking session saved' : 'Nothing new to save'}</h3>
@@ -183,16 +187,16 @@ export function ParkTabsSection({ initialProjectId, onViewSession }: { initialPr
     {projectError && <p role="alert" className="mb-3 text-sm text-red-700">{projectError}</p>}
     {selectedNotice && <p role="status" className="mb-3 text-sm text-amber-900">{selectedNotice}</p>}
     {!loading && !loadError && eligibleTabs.length === 0 && <p className="mb-3 text-sm text-slate-600">No eligible tabs in this window.</p>}
-    {eligibleTabs.length > 0 && <Button type="button" className="mb-3" disabled={loading || !!loadError || pending}
+    {eligibleTabs.length > 0 && <Button type="button" variant="quiet" className="-ms-3 mb-1" disabled={loading || !!loadError || pending}
       onClick={() => choose(selectedTabs.length === eligibleTabs.length ? [] : eligibleTabs.map(tab => tab.id))}>
-      {selectedTabs.length === eligibleTabs.length ? 'Clear selection' : 'Select all eligible'}
+      {selectedTabs.length === eligibleTabs.length ? 'Clear selection' : 'Select all'}
     </Button>}
-    {eligibleTabs.length > 0 && <ul aria-label="Tabs in this window" className="space-y-2">{eligibleTabs.map(renderTab)}</ul>}
+    {eligibleTabs.length > 0 && <ul aria-label="Tabs in this window" className={`overflow-hidden ${listPanel}`}>{eligibleTabs.map(renderTab)}</ul>}
     {unavailableTabs.length > 0 && <details className="mt-3">
       <summary className="min-h-10 cursor-pointer content-center rounded text-sm font-semibold text-slate-700">{unavailableTabs.length} {unavailableTabs.length === 1 ? 'tab' : 'tabs'} can’t be parked</summary>
-      <ul aria-label="Tabs that can’t be parked" className="mt-2 space-y-2">{unavailableTabs.map(renderTab)}</ul>
+      <ul aria-label="Tabs that can’t be parked" className={`mt-2 overflow-hidden ${listPanel}`}>{unavailableTabs.map(renderTab)}</ul>
     </details>}
-    <div className="parking-actions sticky bottom-0 z-30 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-t-xl border border-slate-200 bg-white p-3 shadow-lg">
+    <div className="parking-actions sticky bottom-2 z-30 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2 ps-3 shadow-lg">
       <span role="status" className="text-sm font-semibold">{selectedTabs.length} selected</span>
       <Button type="button" variant="primary" disabled={!selectedTabs.length || !project || loading || !!loadError || pending || needsRefresh}
         onClick={() => void review()}>Review selection</Button>
