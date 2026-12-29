@@ -2,7 +2,7 @@
   "name": "linkshelf",
   "description": "Park tabs, organize useful links, and return to them at the right time.",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",

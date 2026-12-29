@@ -2,6 +2,8 @@
 
 LinkShelf is a local-first Chrome extension for parking tabs temporarily, organizing them by project, receiving reminders, searching them alongside Chrome bookmarks, and deciding whether to restore, bookmark, archive, or remove each link.
 
+Park one tab, the whole window, or the tabs beside it from the popup, the right-click menu, a shortcut or a single click on the toolbar icon, and undo it from the notification. Type `ls` in the address bar to search saved links.
+
 ## Development
 
 ```bash

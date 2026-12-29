@@ -24,7 +24,7 @@
     </header>
 
     <main class="page content-page">
-      <p class="eyebrow">Effective November 18, 2026</p>
+      <p class="eyebrow">Effective December 29, 2026</p>
       <h1>Privacy Policy</h1>
       <p class="lead">
         LinkShelf is a local-first Chrome extension for parking, organizing, revisiting, searching,
@@ -36,6 +36,7 @@
         <p>LinkShelf processes the following information only to provide its visible features:</p>
         <ul>
           <li>Titles, URLs, favicons, pin state, and original position of tabs the user chooses to park. If the user turns on <em>Keep tab groups</em>, also the name and colour of the Chrome tab group a parked tab was in.</li>
+          <li>Addresses of links the user saves from a page with the right-click menu.</li>
           <li>Project names, notes, tags, reminder dates, and settings entered by the user.</li>
           <li>
             Only if the user turns on <em>Recent window snapshots</em> in Settings (off by default): the
@@ -62,7 +63,7 @@
 
         <h2>Local storage and transmission</h2>
         <p>
-          LinkShelf stores its own database in <code>chrome.storage.local</code> on the user's device.
+          LinkShelf stores its own database in <code>chrome.storage.local</code> on the user's device. Searching saved links from Chrome's address bar (<code>ls</code>) also happens only on the device.
           LinkShelf has no developer-operated backend, telemetry, analytics, or remote logging,
           and does not upload the database to the developer.
         </p>
@@ -84,6 +85,7 @@
           <li><strong>Storage:</strong> keep LinkShelf projects, links, sessions, reminders, settings, and lifecycle history locally.</li>
           <li><strong>Alarms and notifications:</strong> schedule and display reminders created by the user, and refresh window snapshots when the user has enabled them.</li>
           <li><strong>Side panel:</strong> provide the extension interface. Current-tab parking uses the existing Tabs permission; LinkShelf does not request <code>activeTab</code>.</li>
+          <li><strong>Context menus:</strong> add LinkShelf actions to the right-click menu. When the user chooses to save a link from a page, LinkShelf receives that link's address and nothing else from the page. This menu can be turned off in Settings.</li>
           <li><strong>Tab groups (optional):</strong> requested only when the user turns on <em>Keep tab groups</em> in Settings. It is used to read the name and colour of a parked tab's group and to recreate that group when the tabs are restored. It can be turned off at any time, and LinkShelf works without it.</li>
         </ul>
         <p>LinkShelf does not request broad website host access and does not inject scripts into webpages.</p>
