@@ -55,6 +55,12 @@ describe('cloud API client', () => {
     await expect(client.listBackups('t')).rejects.toThrow('damaged on the way');
   });
 
+  it('explains a backup whose stored file can no longer be read', async () => {
+    const { client } = api(json(410, { error: 'backup_unreadable' }));
+
+    await expect(client.download('t', '01JZ')).rejects.toThrow('can no longer be read');
+  });
+
   it('downloads bytes exactly as stored', async () => {
     const { client } = api(new Response(new Uint8Array([9, 8, 7]), { status: 200 }));
 

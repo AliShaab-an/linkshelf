@@ -355,29 +355,29 @@ export function SearchSection({ focusRequestId, query, onQueryChange, externalIn
   return (
     <>
       <OperationFeedback {...(!(removeCandidate || bookmarkCandidate || tagCandidate) ? feedback : {})} />
-      <SectionHeader title="Search" description="Search LinkShelf links by title, URL, note, or project. Chrome bookmark matches appear separately." />
+      {externalInput ? <SectionHeader title="Search" description="Links you saved, then matching Chrome bookmarks." /> : <h2 tabIndex={-1} className="sr-only">Search</h2>}
       {!externalInput && <label className="sr-only" htmlFor="link-search">Search saved links</label>}
-      {!externalInput && <input ref={ownInput} id="link-search" type="search" className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="React docs, client project, example.com..." value={query} onChange={(event) => changeQuery(event.target.value)} />}
+      {!externalInput && <input ref={ownInput} id="link-search" type="search" className="saved-project-filter min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" placeholder="Title, site, note, project, or tag" value={query} onChange={(event) => changeQuery(event.target.value)} />}
       {tagCounts.length > 0 && <div className="mt-3"><TagFilterBar tags={tagCounts} selected={parseSearchQuery(query).tags} onToggle={(tag) => changeQuery(toggleTagInQuery(query, tag))} /></div>}
-      <div className="mt-2 flex justify-between text-xs text-slate-500"><span role="status">{isSearching ? 'Searching...' : query.trim() ? `${resultCount} result${resultCount === 1 ? '' : 's'}` : 'Type to search'}</span><span>Stored locally</span></div>
+      <div className="mt-2 text-xs text-slate-600"><span role="status">{isSearching ? 'Searching…' : query.trim() ? `${resultCount} result${resultCount === 1 ? '' : 's'}` : 'Type to search your links and Chrome bookmarks'}</span></div>
 
       {tagCandidate && <TagLinkDialog link={tagCandidate} suggestions={tagCounts.map(({ tag }) => tag)} returnFocus={dialogReturnFocus} onSaved={finishTagging} onCancel={() => setTagCandidate(null)} />}
       {bookmarkCandidate ? <div className="mt-4"><BookmarkLinkDialog feedback={dialogFeedback} returnFocus={dialogReturnFocus} link={bookmarkCandidate} folders={bookmarkFolders} selectedFolderId={selectedFolderId} duplicate={duplicate} isLoadingFolders={isLoadingFolders} isSaving={dialogPending} onSelectFolder={setSelectedFolderId} onCancel={closeBookmark} onConfirm={() => void confirmBookmark()} onOpenDuplicate={() => duplicate && void handleOpen(duplicate, true)} /></div> : removeCandidate ? <div className="mt-4"><RemoveLinkDialog feedback={dialogFeedback} returnFocus={dialogReturnFocus} link={removeCandidate} isRemoving={dialogPending} onCancel={() => setRemoveCandidate(null)} onConfirm={() => void confirmRemove()} /></div> : null}
       {!isSearching && query.trim() && !error && !pageError && resultCount === 0 && <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center"><h3 className="font-semibold text-slate-900">No matching links</h3><p className="mt-1 text-sm text-slate-500">Try a title, domain, note, or project name.</p></div>}
 
-      {results.length > 0 && <h3 ref={savedHeading} tabIndex={-1} className="mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">LinkShelf · {results.length} of {page?.totalResults ?? results.length}</h3>}
+      {results.length > 0 && <h3 ref={savedHeading} tabIndex={-1} className="mt-4 text-sm font-semibold text-slate-900">LinkShelf · {results.length} of {page?.totalResults ?? results.length}</h3>}
       <ListNavigation label="LinkShelf result pages" range={savedRange} count={results.length} onPage={setSavedPage}>
         {page?.nextResults !== undefined && <button type="button" data-search-more className={buttonClass('secondary')} aria-disabled={isSearching || !!loadingMore} onClick={() => void loadMore('results')}>{loadingMore === 'results' ? 'Loading links…' : 'Load more LinkShelf links'}</button>}
       </ListNavigation>
-      <div className="mt-2 space-y-3">
+      <div className="mt-2 space-y-2">
         {results.slice(savedRange.start, savedRange.end).map(({ link, projectName }) => <SavedLinkCard key={link.id} cardId={`search-link-${link.id}`} link={link} projectName={projectName} isRestoring={workingId === link.id} onRestore={link.status === 'parked' ? () => void handleRestore(link) : undefined} onArchive={link.status === 'parked' ? () => void runAction(link, () => archiveLink(link.id), `Archived “${link.title}”.`) : undefined} onUnarchive={link.status === 'archived' ? () => void runAction(link, () => unarchiveLink(link.id), `Returned “${link.title}” to its project.`) : undefined} onBookmark={link.status === 'parked' ? () => void startBookmarking(link) : undefined} onEditTags={() => startTagging(link)} onRemove={() => startRemoving(link)} />)}
       </div>
 
-      {bookmarks.length > 0 && <h3 ref={bookmarkHeading} tabIndex={-1} className="mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">Chrome bookmarks · {bookmarks.length} of {page?.totalBookmarks ?? bookmarks.length}</h3>}
+      {bookmarks.length > 0 && <h3 ref={bookmarkHeading} tabIndex={-1} className="mt-6 text-sm font-semibold text-slate-900">Chrome bookmarks · {bookmarks.length} of {page?.totalBookmarks ?? bookmarks.length}</h3>}
       <ListNavigation label="Chrome bookmark pages" range={bookmarkRange} count={bookmarks.length} onPage={setBookmarkPage}>
         {page?.nextBookmarks !== undefined && <button type="button" data-search-more className={buttonClass('secondary')} aria-disabled={isSearching || !!loadingMore} onClick={() => void loadMore('bookmarks')}>{loadingMore === 'bookmarks' ? 'Loading bookmarks…' : 'Load more Chrome bookmarks'}</button>}
       </ListNavigation>
-      <div className="mt-2 space-y-3">
+      <div className="mt-2 space-y-2">
         {bookmarks.slice(bookmarkRange.start, bookmarkRange.end).map((bookmark) => <NativeBookmarkCard key={bookmark.id} cardId={`search-bookmark-${bookmark.id}`} bookmark={bookmark} isOpening={workingId === `bookmark:${bookmark.id}`} onOpen={() => void handleOpen(bookmark)} />)}
       </div>
       {pageError && <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"><p role="alert">{pageError}</p><button type="button" className="mt-2 underline" onClick={refreshSearch}>Refresh search</button></div>}

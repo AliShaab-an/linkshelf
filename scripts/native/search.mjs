@@ -127,11 +127,11 @@ try {
     const first = await rpc('synthetic', {});
     await h.stopWorker();
     assert.equal((await rpc('synthetic', { cursor: first.page.cursor, category: 'results', offset: 25 })).error.code, 'SEARCH_EXPIRED');
+    // An expired list restarts and needs a second click; one that already refreshed itself moves on at once.
+    const secondPage = savedNav.getByText(/Showing 26–50 of 50/);
     await moreLinks.click();
-    await moreLinks.waitFor({ state: 'visible' });
-    await ui.waitForFunction(() => !document.querySelector('button[disabled]') || [...document.querySelectorAll('button')].some(button => button.textContent === 'Load more LinkShelf links' && !button.disabled));
-    await moreLinks.click();
-    await savedNav.getByText(/Showing 26–50 of 50/).waitFor();
+    if (!await secondPage.waitFor({ timeout: 3000 }).then(() => true, () => false)) await moreLinks.click();
+    await secondPage.waitFor();
     report.checks.push('Worker restart expires cursor and sidebar restarts the query');
 
     await ui.evaluate(() => { globalThis.searchProbe.hold = message => message.payload.page?.offset === 50; });

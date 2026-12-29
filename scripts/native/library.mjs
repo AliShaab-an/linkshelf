@@ -140,7 +140,7 @@ try {
   assert.equal(await card('Inbox').getByRole('listitem').count(), 2);
   await card('Inbox').getByRole('button', { name: 'Inbox actions' }).click();
   const inboxActions = await page.getByRole('group', { name: 'Inbox actions' }).getByRole('button').allTextContents();
-  assert.deepEqual(inboxActions, ['Restore all (2)'], 'the Inbox can not be renamed or deleted');
+  assert.deepEqual(inboxActions, ['Restore all (2)', 'Copy 2 links'], 'the Inbox can not be renamed or deleted');
   await page.keyboard.press('Escape');
   checks.push('Projects can be created, renamed and deleted (links move to the Inbox); the Inbox is protected');
 

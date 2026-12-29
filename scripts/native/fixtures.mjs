@@ -1,5 +1,8 @@
 // Representative historical shapes, generated entirely from synthetic values.
 // These are not exports from a user profile or evidence of a Store upgrade.
+// The Bin deletes links 30 days after they were removed, so a fixed date would make them vanish one day.
+const removedRecently = new Date(Date.now() - 86_400_000).toISOString();
+
 export const timestamp = '2026-11-01T10:00:00.000Z';
 export function library(count = 4, version = 3) {
   const settings = {
@@ -23,7 +26,7 @@ export function library(count = 4, version = 3) {
       createdAt: timestamp, updatedAt: timestamp,
       ...(i % 4 === 1 ? { archivedAt: timestamp, reminderNotifiedAt: timestamp } : {}),
       ...(i % 4 === 2 ? { restoredAt: timestamp } : {}),
-      ...(i % 4 === 3 ? { removedAt: timestamp, bookmarkedAt: timestamp, bookmarkId: 'synthetic-old-bookmark' } : {}),
+      ...(i % 4 === 3 ? { removedAt: removedRecently, bookmarkedAt: timestamp, bookmarkId: 'synthetic-old-bookmark' } : {}),
     })), settings,
   };
 }

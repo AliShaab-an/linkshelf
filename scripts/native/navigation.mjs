@@ -112,9 +112,9 @@ try {
     await poll(() => new URL(manager.url()).hash, hash => hash === '#settings', 'Manager tab moved to Settings');
     await manager.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
     assert.equal(managerTabs().length, 1);
-    // Settings has three pages, General, Your data and About, each with its own address.
+    // Settings has four pages, General, Toolbar and shortcuts, Your data and About, each with its own address.
     const settingsNav = manager.getByRole('navigation', { name: 'Settings groups' });
-    assert.deepEqual(await settingsNav.getByRole('link').allTextContents(), ['General', 'Your data', 'About']);
+    assert.deepEqual(await settingsNav.getByRole('link').allTextContents(), ['General', 'Toolbar and shortcuts', 'Your data', 'About']);
     assert.equal(await settingsNav.getByRole('link', { name: 'General' }).getAttribute('aria-current'), 'page');
     assert.equal(await manager.getByRole('region', { name: 'Why these permissions?' }).count(), 0, 'only the open page is shown');
     await settingsNav.getByRole('link', { name: 'About' }).click();

@@ -12,7 +12,7 @@ export interface MenuItem {
  * A "⋯" button with a short list of actions. It closes on Escape, on a click outside, or when focus
  * leaves it, and opens downward unless there is no room below.
  */
-export function Menu({ label, items, className = '' }: { label: string; items: readonly (MenuItem | false | undefined)[]; className?: string }) {
+export function Menu({ label, items, className = '', disabled = false }: { label: string; items: readonly (MenuItem | false | undefined)[]; className?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [upward, setUpward] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -54,13 +54,13 @@ export function Menu({ label, items, className = '' }: { label: string; items: r
     setOpen(false);
     button.current?.focus();
   }}>
-    <button ref={button} type="button" aria-label={label} aria-expanded={open} aria-controls={id} disabled={actions.length === 0}
-      className="inline-flex size-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+    <button ref={button} type="button" aria-label={label} aria-expanded={open} aria-controls={id} disabled={disabled || actions.length === 0} title={label}
+      className="inline-flex size-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
       onClick={() => setOpen(current => !current)}>
       <Icon name="more" className="size-4" />
     </button>
     <div id={id} ref={panel} hidden={!open} role="group" aria-label={label}
-      className={`dropdown-panel absolute right-0 z-30 min-w-44 space-y-1 ${upward ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+      className={`dropdown-panel absolute right-0 z-30 w-max min-w-44 max-w-64 space-y-1 ${upward ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
       {open && actions.map(item => <MenuButton key={item.label} item={item} onChoose={choose} />)}
     </div>
   </div>;

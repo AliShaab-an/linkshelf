@@ -130,6 +130,15 @@ describe('executeParkSelectedTabs', () => {
     });
   });
 
+  it('parks pinned tabs when the person allows it, and remembers they were pinned', async () => {
+    const dependencies = createDependencies();
+    dependencies.includePinned = true;
+    dependencies.getTab = vi.fn(async (tabId) => ({ ...tabs.find((tab) => tab.id === tabId)!, pinned: tabId === 11 }));
+    const response = await executeParkSelectedTabs(message, dependencies);
+    expect(response).toMatchObject({ success: true, closedTabIds: [10, 11] });
+    expect(vi.mocked(dependencies.persistTabs).mock.calls[0][0].tabs.map((tab) => tab.pinnedBeforeParking)).toEqual([false, true]);
+  });
+
   it('reports a tab that was saved but could not be closed', async () => {
     const dependencies = createDependencies();
     dependencies.closeTab = vi.fn(async (tabId) => {

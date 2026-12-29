@@ -62,7 +62,7 @@ export function ReminderLinkDialog({ link, snooze, returnFocus, onSaved, onCance
       </button>)}
     </div>
     <form noValidate className="mt-4" onSubmit={(event) => { event.preventDefault(); saveCustom(); }}>
-      <label className="block text-xs font-bold uppercase tracking-wide text-slate-600" htmlFor={inputId}>Pick a date and time</label>
+      <label className="block text-sm font-semibold text-slate-700" htmlFor={inputId}>Pick a date and time</label>
       <input id={inputId} type="datetime-local" min={minimum} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={custom} disabled={pending}
         aria-describedby={error ? errorId : undefined} aria-invalid={error ? true : undefined}
         onChange={(event) => { setCustom(event.target.value); setError(undefined); }} />

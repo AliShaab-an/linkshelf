@@ -2,6 +2,8 @@ import { useId, useState, type ReactNode } from 'react';
 import type { DisplayDensity, RestoreMode, SettingsPatch } from '@/domain/schemas';
 import { Dropdown } from './ui/Dropdown';
 import { SegmentedControl } from './ui/SegmentedControl';
+import { SwitchRow } from './ui/SwitchRow';
+import { AddressSetting, DuplicatesSetting, OpeningSettings } from './BehaviorSettings';
 import { OperationWarnings } from './ui/OperationWarnings';
 import type { useSettingsPreferences } from './useSettingsPreferences';
 
@@ -57,22 +59,11 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
       options={restoreModes} onChange={mode => savePreference('restoring', { defaultRestoreMode: mode })} />
   </div>;
 
-  return <div className={compact ? 'space-y-2' : 'space-y-3'}>
+  return <div className={compact ? 'space-y-2' : undefined}>
     <PreferenceGroup title="Reminders" compact={compact}>
-      <label className={`flex min-h-11 items-center justify-between gap-3 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-        <span className="text-sm font-medium">
-          <span id={`${prefix}-reminder-label`}>Desktop reminders</span>
-          <span id={`${prefix}-reminder-help`} className="mt-0.5 block text-xs font-normal text-slate-600">Show a Chrome notification when a reminder is due. Due links still appear in Today when this is off.</span>
-        </span>
-        <span className="relative flex h-11 min-w-11 shrink-0 items-center">
-          <input type="checkbox" role="switch" className="peer absolute inset-0 z-10 h-full w-full opacity-0"
-            aria-labelledby={`${prefix}-reminder-label`} aria-describedby={`${prefix}-reminder-help`}
-            aria-disabled={locked} checked={settings.notificationsEnabled}
-            onChange={event => savePreference('reminders', { notificationsEnabled: event.target.checked })} />
-          <span aria-hidden="true" className="h-6 w-11 rounded-full bg-slate-500 peer-checked:bg-blue-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 peer-aria-disabled:opacity-50" />
-          <span aria-hidden="true" className="pointer-events-none absolute start-1 size-4 rounded-full bg-white peer-checked:translate-x-5" />
-        </span>
-      </label>
+      <SwitchRow label="Desktop reminders" checked={settings.notificationsEnabled} locked={locked}
+        description="Show a Chrome notification when a reminder is due. Due links still appear in Today when this is off."
+        onChange={notificationsEnabled => savePreference('reminders', { notificationsEnabled })} />
       {feedback('reminders')}
     </PreferenceGroup>
     <PreferenceGroup title="Parking" compact={compact}>
@@ -81,6 +72,12 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
         <Dropdown className="mt-1 w-full" value={settings.defaultProjectId} aria-disabled={locked} aria-labelledby={`${prefix}-default-project-label`}
           options={projects.map(project => ({ value: project.id, label: project.name }))} onChange={projectId => savePreference('parking', { defaultProjectId: projectId })} />
       </div>
+      {!compact && <>
+        <SwitchRow className="mt-3" label="Allow pinned tabs to be parked" checked={settings.includePinnedTabsByDefault} locked={locked}
+          description="Off, pinned tabs stay open when you park several tabs. They always come back pinned."
+          onChange={includePinnedTabsByDefault => savePreference('parking', { includePinnedTabsByDefault })} />
+        <DuplicatesSetting />
+      </>}
       {feedback('parking')}
     </PreferenceGroup>
     <PreferenceGroup title="Restoring tabs" compact={compact}>
@@ -90,6 +87,7 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
           options={restoreBehaviors} onChange={behavior => savePreference('restoring', { defaultRestoreBehavior: behavior })} />
       </div>}
       {restoreMode}
+      {!compact && <OpeningSettings />}
       {feedback('restoring')}
     </PreferenceGroup>
     <PreferenceGroup title="Appearance" compact={compact}>
@@ -101,7 +99,7 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
         <legend className="mb-1 text-sm font-medium">Saved link spacing</legend>
         <div className="grid grid-cols-2 gap-2">
           {densities.map(([value, label, description]) => <label key={value}
-            className={`relative min-w-0 rounded-lg border p-2 text-sm has-checked:border-blue-500 has-checked:bg-blue-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+            className={`relative min-w-0 rounded-lg border border-slate-300 p-2 text-sm has-checked:border-blue-500 has-checked:bg-blue-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
             <input type="radio" className="sr-only" name={`${prefix}-density`} value={value} checked={settings.displayDensity === value}
               aria-disabled={locked} aria-labelledby={`${prefix}-${value}-label`} aria-describedby={`${prefix}-${value}-help`}
               onChange={() => savePreference('appearance', { displayDensity: value })} />
@@ -113,6 +111,7 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
           </label>)}
         </div>
       </fieldset>}
+      {!compact && <AddressSetting />}
       {feedback('appearance')}
     </PreferenceGroup>
   </div>;
@@ -120,8 +119,8 @@ export function SettingsPreferences({ preferences, compact = false, disabled = f
 
 function PreferenceGroup({ title, compact, children }: { title: string; compact: boolean; children: ReactNode }) {
   if (compact) return <div className="border-t border-slate-200 pt-2">{children}</div>;
-  return <section className="rounded-xl border border-slate-200 bg-white p-3">
-    <h4 className="mb-2 font-semibold text-slate-900">{title}</h4>
+  return <section className="mb-4 break-inside-avoid rounded-xl border border-slate-200 bg-white p-4">
+    <h4 className="mb-2 text-base font-semibold text-slate-900">{title}</h4>
     {children}
   </section>;
 }

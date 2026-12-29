@@ -1,6 +1,6 @@
 import { InlineConfirmation } from './ui/InlineConfirmation';
 import { buttonClass } from './ui/styles';
-import { sectionTitle } from './ui/styles';
+import { iconButton, iconButtonAccent } from './ui/styles';
 import { OperationFeedback } from './ui/OperationFeedback';
 import { withSecondaryWarning } from '@/features/operations/secondary-result';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
@@ -26,7 +26,7 @@ import {
   type ParkedSessionGroup,
   type UndoParkedLinkMessage,
 } from '@/messaging/contracts';
-import { formatLinkDate, LinkFavicon, NotePreview, SavedLinkCard } from './SavedLinkCard';
+import { formatLinkDate, NotePreview, SavedLinkCard } from './SavedLinkCard';
 import { MoveLinkDialog } from './MoveLinkDialog';
 import { TagLinkDialog } from './TagLinkDialog';
 import { ReminderLinkDialog } from './ReminderLinkDialog';
@@ -38,6 +38,8 @@ import { EmptyState, SkeletonCards } from './ui/Feedback';
 import { Disclosure } from './ui/Disclosure';
 import { Icon } from './ui/Icon';
 import { Dropdown } from './ui/Dropdown';
+import { Menu } from './ui/Menu';
+import { copyLinks } from '../copy-links';
 import { SegmentedControl } from './ui/SegmentedControl';
 import {
   collectTagCounts,
@@ -57,7 +59,6 @@ function sortProjects(projects: Project[]): Project[] {
   });
 }
 
-const toolbarButton = 'inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold disabled:opacity-50';
 const inboxActions = { reason: 'Inbox can’t be renamed or deleted.', descriptionId: 'inbox-project-actions-help' };
 
 export function ProjectsSection({ savedSession, onPark }: {
@@ -445,14 +446,25 @@ export function ProjectsSection({ savedSession, onPark }: {
     }
   }
 
-  async function handleRestoreSession(sessionId: string) {
+  async function copyShown(links: SavedLink[]) {
+    setError(null);
+    setWarnings([]);
+    setPartialRestore(false);
+    try { setMessage(await copyLinks(links)); }
+    catch (caughtError) {
+      setMessage(null);
+      setError(caughtError instanceof Error ? caughtError.message : 'LinkShelf could not copy these links.');
+    }
+  }
+
+  async function handleRestoreSession(sessionId: string, newWindow = false) {
     setWarnings([]);
     setPartialRestore(false);
     setRestoringSessionId(sessionId);
     setError(null);
     setMessage(null);
     try {
-      const response = await restoreSession(sessionId);
+      const response = await restoreSession(sessionId, { newWindow });
       setWarnings(response.warnings ?? []);
       setMessage(describeCollectionRestore(response));
       if (!response.success) {
@@ -707,9 +719,9 @@ export function ProjectsSection({ savedSession, onPark }: {
   return (
     <>
       <OperationFeedback {...(!(removeCandidate || moveCandidate) ? feedback : {})} />
-      <h2 ref={sectionHeading} tabIndex={-1} className={`mb-2 ${sectionTitle}`}>Saved</h2>
-      <div ref={toolbar} className={`projects-toolbar relative z-20 mb-3 grid grid-cols-1 gap-2 ${isAddingProject || isConfirmingRestoreProject || isRenaming || isConfirmingDelete ? '' : 'projects-toolbar-sticky'}`}>
-        <div className="relative flex items-center gap-2">
+      <h2 ref={sectionHeading} tabIndex={-1} className="sr-only">Saved</h2>
+      <div ref={toolbar} className={`projects-toolbar relative z-20 mb-2 grid grid-cols-1 gap-1.5 ${isAddingProject || isConfirmingRestoreProject || isRenaming || isConfirmingDelete ? '' : 'projects-toolbar-sticky'}`}>
+        <div className="relative flex items-center gap-1">
           <label className="sr-only" htmlFor="project-selector">Project</label>
           <Dropdown ref={projectSelector} id="project-selector" className="w-0 flex-1"
             title={selectedProject?.name} disabled={managingProject || restoring || isCreating || isLoading}
@@ -717,16 +729,16 @@ export function ProjectsSection({ savedSession, onPark }: {
           <button ref={createTrigger} type="button" aria-label="New project" title="New project"
             aria-expanded={isAddingProject} aria-controls={isAddingProject ? 'create-project' : undefined}
             disabled={managingProject || restoring || isCreating || isLoading}
-            className={`${toolbarButton} w-10 shrink-0 border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100`}
+            className={iconButton}
             onClick={() => {
               setIsAddingProject(!isAddingProject);
               setIsRenaming(false);
               setIsConfirmingDelete(false);
               setIsConfirmingRestoreProject(false);
             }}>
-            <span aria-hidden="true" className="text-xl leading-none">+</span>
+            <Icon name="plus" className="size-4.5" />
           </button>
-          <Disclosure label="Project actions" triggerContent={<Icon name="more" />} triggerRef={projectActionsTrigger}
+          <Disclosure label="Project actions" iconOnly triggerContent={<Icon name="more" />} triggerRef={projectActionsTrigger}
             unavailable={selectedProject?.isInbox ? inboxActions : undefined}
             disabled={!selectedProject || managingProject || restoring || isCreating || isLoading}>
             {close => <>
@@ -750,7 +762,7 @@ export function ProjectsSection({ savedSession, onPark }: {
             </>}
           </Disclosure>
         </div>
-        {selectedProject?.isInbox && <p id={inboxActions.descriptionId} className="text-xs text-slate-700">{inboxActions.reason}</p>}
+        {selectedProject?.isInbox && <p id={inboxActions.descriptionId} className="sr-only">{inboxActions.reason}</p>}
 
         {isAddingProject && <InlineConfirmation titleId="create-project-title" title="New project"
           className="rounded-lg border border-slate-200 bg-white p-2.5" initialFocus={() => createInput.current}
@@ -777,7 +789,7 @@ export function ProjectsSection({ savedSession, onPark }: {
           <input ref={projectFilter} id="project-filter" type="search" aria-keyshortcuts="/" title="Press / to focus the project filter"
             className="saved-project-filter min-h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             placeholder="Filter this project" value={filter} onChange={(event) => changeFilter(event.target.value)} />
-          <Disclosure label="View options" panelWidth="w-64" triggerContent={<>View <span aria-hidden="true">▾</span></>}>
+          <Disclosure label="View options" panelWidth="w-64" triggerContent={<>View <Icon name="chevron" className="size-4" /></>}>
             {close => <>
               <div className="grid gap-1 px-1 py-1 text-xs font-semibold text-slate-700">
                 <span id="view-session-order-label">Session order</span>
@@ -807,8 +819,8 @@ export function ProjectsSection({ savedSession, onPark }: {
             </>}
           </Disclosure>
         </div>
-        {parkedLinkCount > 0 && <div className="flex min-h-10 items-center justify-between gap-2">
-          <p className="text-sm text-slate-600">
+        {parkedLinkCount > 0 && <div className="flex min-h-10 items-center justify-between gap-2 ps-1">
+          <p className="text-xs text-slate-600">
             {filtering
               ? <><strong>{visibleLinkCount}</strong> {visibleLinkCount === 1 ? 'link' : 'links'} shown</>
               : <><strong>{parkedLinkCount}</strong> parked {parkedLinkCount === 1 ? 'link' : 'links'}</>}
@@ -816,7 +828,7 @@ export function ProjectsSection({ savedSession, onPark }: {
           </p>
           <button ref={restoreTrigger} type="button" aria-describedby="project-restore-scope"
             disabled={managingProject || restoring || isLoading || isCreating}
-            className={buttonClass('primary', 'whitespace-nowrap')}
+            className={buttonClass('quiet', 'whitespace-nowrap')}
             onClick={() => {
               setChosenRestoreMode(undefined);
               setIsConfirmingRestoreProject(true);
@@ -912,11 +924,11 @@ export function ProjectsSection({ savedSession, onPark }: {
       {!isLoading && !error && tagCounts.length > 0 && <TagFilterBar tags={tagCounts} selected={activeTag ? [activeTag] : []}
         onToggle={(tag) => { setSessionLimits({}); setFilteredExpansion(null); setTagFilter(activeTag === tag ? null : tag); }} />}
       {isLoading && <SkeletonCards count={2} />}
-      {!isLoading && !error && groups.length === 0 && selectedProject && <EmptyState title="Nothing saved yet">
+      {!isLoading && !error && groups.length === 0 && selectedProject && <EmptyState icon="folder" title="Nothing saved yet">
         <p>Park a tab to get started.</p>
         <button type="button" className={buttonClass('primary', 'mt-2')} onClick={() => onPark(selectedProject.id)}>Park tabs</button>
       </EmptyState>}
-      {!isLoading && !error && groups.length > 0 && visibleGroups.length === 0 && <EmptyState title="No matching tabs">
+      {!isLoading && !error && groups.length > 0 && visibleGroups.length === 0 && <EmptyState icon="search" title="No matching tabs">
         <button type="button" className={buttonClass('quiet', 'whitespace-nowrap')} onClick={() => { changeFilter(''); setTagFilter(null); projectFilter.current?.focus(); }}>Clear filter</button>
       </EmptyState>}
       {visibleGroups.length > 0 && <>
@@ -924,8 +936,8 @@ export function ProjectsSection({ savedSession, onPark }: {
         <p id="session-restore-scope" className="sr-only">Opens all parked links in this session and loads them immediately. {parkedCopyPreference}</p>
       </>}
       <div ref={sessions} onKeyDown={navigateRows}>
-        {visibleDays.map(day => <div key={day.key} className="divide-y divide-slate-200">
-          {day.label && <h3 className="saved-day-heading sticky z-10 rounded-t-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">{day.label}</h3>}
+        {visibleDays.map(day => <div key={day.key} className="space-y-2">
+          {day.label && <h3 className="saved-day-heading sticky z-10 bg-slate-50 px-1 pt-2 pb-1 text-xs font-semibold text-slate-600">{day.label}</h3>}
           {day.sessions.map(group => {
             const sessionCount = sessionCounts.get(group.session.id) ?? group.links.length;
             const single = sessionCount === 1;
@@ -936,14 +948,12 @@ export function ProjectsSection({ savedSession, onPark }: {
             const previewNote = first.note ?? group.session.note;
             const isTarget = group.session.id === target?.sessionId;
             const linkCount = `${sessionCount !== group.links.length ? `${group.links.length} of ` : ''}${sessionCount} links`;
-            return <section key={group.session.id} className={density === 'compact' ? 'py-1.5' : 'py-2.5'}>
-              {!single && <div className="flex items-start gap-1">
+            return <section key={group.session.id} className="rounded-xl border border-slate-200 bg-white">
+              {!single && <div className="flex items-start p-1.5">
                 <button ref={isTarget ? targetButton : undefined} type="button" data-saved-row
-                  className="flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg p-1.5 text-left hover:bg-slate-100"
+                  className="flex min-h-11 min-w-0 flex-1 items-start gap-2.5 rounded-lg p-1.5 text-left hover:bg-slate-100 focus-visible:-outline-offset-2"
                   aria-expanded={expanded} onClick={() => toggleSession(group.session.id)}>
-                  {expanded
-                    ? <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded border border-slate-300 bg-white text-slate-600"><Icon name="park" className="size-4" /></span>
-                    : <LinkFavicon link={first} />}
+                  <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center text-slate-500"><Icon name="chevron" className={`size-4.5 ${expanded ? '' : '-rotate-90'}`} /></span>
                   <span className="min-w-0 flex-1">
                     {/* Expanded, the cards below show every title, so the header only names the session. */}
                     {expanded
@@ -962,28 +972,26 @@ export function ProjectsSection({ savedSession, onPark }: {
                     {group.session.reminderAt && <span className="mt-1 block text-xs font-semibold text-amber-700">Reminder {formatLinkDate(group.session.reminderAt)}</span>}
                     {!expanded && previewNote && <span className="block truncate text-xs text-slate-600" title={previewNote}>{previewNote}</span>}
                   </span>
-                  <span aria-hidden="true" className="shrink-0 text-slate-700">{expanded ? '▾' : '▸'}</span>
                 </button>
-                <button type="button" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                  disabled={restoring || managingProject || isLoading || isCreating}
-                  aria-label={group.session.name ? 'Rename session' : 'Name session'} title={group.session.name ? 'Rename session' : 'Name session'}
-                  onClick={() => startRenaming(group.session)}>
-                  <Icon name="edit" className="size-5" />
-                </button>
-                <button type="button" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                <button type="button" className={iconButtonAccent}
                   disabled={restoring || managingProject || isLoading || isCreating}
                   aria-label="Restore session" title="Restore session" aria-describedby="session-restore-scope"
                   onClick={() => void handleRestoreSession(group.session.id)}>
-                  <Icon name={restoringSessionId === group.session.id ? 'clock' : 'undo'} className="size-5" />
+                  <Icon name={restoringSessionId === group.session.id ? 'clock' : 'undo'} className="size-4.5" />
                 </button>
+                <Menu label="Session actions" disabled={restoring || managingProject || isLoading || isCreating} items={[
+                  { label: group.session.name ? 'Rename session' : 'Name session', onSelect: () => startRenaming(group.session) },
+                  { label: group.links.length === 1 ? 'Copy link' : `Copy ${group.links.length} links`, onSelect: () => void copyShown(group.links) },
+                  { label: 'Restore in a new window', onSelect: () => void handleRestoreSession(group.session.id, true) },
+                ]} />
               </div>}
-              {!single && expanded && group.session.note && <div className="px-2 pb-2">
+              {!single && expanded && group.session.note && <div className="ps-11.5 pe-3 pb-2">
                 <p className="text-xs font-medium text-slate-700">Session note</p>
                 <NotePreview note={group.session.note} />
               </div>}
               {(single || expanded) && <div ref={single && isTarget ? element => {
                 targetButton.current = element?.querySelector<HTMLButtonElement>('button[aria-label="Restore link"]') ?? null;
-              } : undefined} className={density === 'compact' ? 'divide-y divide-slate-200 rounded-lg border border-slate-200' : 'space-y-2'}>
+              } : undefined} className={`divide-y divide-slate-100 ${single ? '' : 'border-t border-slate-100'}`}>
                 {shownLinks.map(link => <SavedLinkCard
                   key={link.id}
                   link={link}
@@ -1000,7 +1008,7 @@ export function ProjectsSection({ savedSession, onPark }: {
                   onMove={projects.length > 1 ? () => startMoving(link) : undefined}
                   onRemove={() => startRemoving(link)}
                 />)}
-                {shownLinks.length < group.links.length && <div className="flex gap-2 pt-1">
+                {shownLinks.length < group.links.length && <div className="flex gap-2 p-2">
                   <button type="button" className={buttonClass('secondary', 'flex-1')}
                     onClick={() => setSessionLimits(current => ({ ...current, [group.session.id]: limit + PROJECT_LINK_BATCH_SIZE }))}>Show {Math.min(PROJECT_LINK_BATCH_SIZE, group.links.length - shownLinks.length)} more</button>
                   <button type="button" className={buttonClass('ghost')}

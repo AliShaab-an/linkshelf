@@ -127,11 +127,11 @@ function App() {
   }, []);
 
   return (
-    <main className="sidebar-workspace min-h-screen bg-[radial-gradient(circle_at_top,#eff6ff_0,#f8fafc_240px)] font-sans text-slate-900">
+    <main className="sidebar-workspace min-h-screen bg-slate-50 font-sans text-slate-900">
       <StorageRecoveryGate>
         {ready ? <>
           <div ref={observeShell} className="sidebar-shell sticky top-0 z-40 border-b border-slate-200 bg-white">
-            <header className="flex min-h-12 items-center justify-between gap-2 px-3 py-1">
+            <header className="flex min-h-11 items-center justify-between gap-2 ps-3 pe-1.5 pt-1">
               <div className="flex items-center gap-2">
                 <img src="/icon/48.png" alt="" className="size-7 rounded-lg" />
                 <h1 className="text-base font-bold tracking-tight">LinkShelf</h1>
@@ -141,7 +141,7 @@ function App() {
             <SidePanelNavigation activeSection={activeSection} hiddenSections={sidebar.hiddenSections} onChange={changeSection} onManage={manage} />
             {manageError && <p role="alert" className="mx-3 mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{manageError}</p>}
           </div>
-          <section className="mx-auto max-w-2xl p-4 pb-10">
+          <section className="mx-auto max-w-2xl px-3 pt-3 pb-10">
             {(activeSection === 'park' || activeSection === 'projects' || activeSection === 'today') && <RatePromptCard />}
             {activeSection === 'park' && <ParkTabsSection initialProjectId={parkProjectId} onViewSession={target => {
               intents.current?.supersede();

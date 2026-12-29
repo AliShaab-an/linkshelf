@@ -86,6 +86,7 @@ export function createCloudApi(baseUrl: string, fetcher: typeof fetch = (...args
     if (response.status === 403 && details?.error === 'premium_required') throw new CloudPremiumRequiredError('Cloud backup is part of LinkShelf Premium.');
     if (response.status === 409 && details?.error === 'backups_exist') throw new CloudBackupsExistError('Changing protection deletes your existing cloud backups and synced copy.');
     if (response.status === 404) throw new AccountApiError('That cloud backup no longer exists.');
+    if (response.status === 410) throw new AccountApiError('That cloud backup can no longer be read. Choose another one.');
     if (response.status === 413) throw new AccountApiError('This backup is too large for cloud backup.');
     if (response.status === 422) {
       const first = details?.errors ? Object.values(details.errors)[0]?.[0] : undefined;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { openManager } from '@/messaging/contracts';
 import { Icon } from './ui/Icon';
-import { buttonClass } from './ui/styles';
+import { buttonClass, iconButton } from './ui/styles';
 import { SettingsPreferences } from './SettingsPreferences';
 import { useDisclosure } from './useDisclosure';
 import { useSettingsPreferences } from './useSettingsPreferences';
@@ -29,9 +29,9 @@ export function QuickSettings({ theme, changeTheme }: { theme: InterfaceTheme; c
     event.stopPropagation();
     disclosure.closeAndFocus();
   }}>
-    <button ref={disclosure.trigger} type="button" className="dropdown-trigger" aria-label="Quick settings"
+    <button ref={disclosure.trigger} type="button" className={iconButton} aria-label="Quick settings" title="Quick settings"
       aria-expanded={disclosure.open} aria-controls={disclosure.open ? disclosure.id : undefined}
-      onClick={disclosure.toggle}><Icon name="settings" /></button>
+      onClick={disclosure.toggle}><Icon name="settings" className="size-4.5" /></button>
     {disclosure.open && <div id={disclosure.id} role="group" aria-label="Quick settings" className="sidebar-disclosure dropdown-panel">
       <h2 className="mb-2 font-semibold text-slate-900">Quick settings</h2>
       <SettingsPreferences preferences={preferences} compact />

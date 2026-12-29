@@ -78,7 +78,7 @@ try {
   assert.equal(await chosenValue(project), 'p3');
   await project.click();
   await list.waitFor();
-  await page.getByRole('heading', { name: 'Saved', exact: true }).click();
+  await page.mouse.click(4, 4);
   await list.waitFor({ state: 'detached' });
   assert.equal(await chosenValue(project), 'p3');
   checks.push('Escape and clicking outside close the list without a change');

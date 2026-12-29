@@ -41,6 +41,7 @@
 :root[data-color-scheme="dark"] .dropdown-trigger:enabled:hover { background-color: #22334c; }
 :root[data-color-scheme="dark"] :is(.text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) { color: #a8cbff; }
 :root[data-color-scheme="dark"] :is(.text-red-700, .text-red-800, .text-red-900) { color: #ffb4c2; }
+:root[data-color-scheme="dark"] .nav-active { background-color: #1d3a66; color: #cfe2ff; }
 :root[data-color-scheme="dark"] .sidebar-workspace { background: var(--color-slate-50); }
 :root[data-color-scheme="dark"] :focus-visible { outline-color: #93c5fd; }
 

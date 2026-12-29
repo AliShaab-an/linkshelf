@@ -15,14 +15,18 @@ export default defineConfig({
     ...(mode === 'development' ? { key: DEVELOPMENT_KEY } : {}),
     name: 'LinkShelf',
     description: 'Park tabs, organize useful links, and return to them at the right time.',
-    version: '0.5.1',
-    permissions: ['storage', 'alarms', 'notifications', 'tabs', 'bookmarks'],
+    version: '0.6.0',
+    // contextMenus adds the right-click menu; Chrome shows no permission warning for it.
+    permissions: ['storage', 'alarms', 'notifications', 'tabs', 'bookmarks', 'contextMenus'],
     // Asked for only when the person turns on tab groups in Settings; never needed to install or update.
     optional_permissions: ['tabGroups'],
+    omnibox: { keyword: 'ls' },
+    // Chrome allows four suggested shortcuts; the others wait for the person to choose keys.
+    // It silently refuses keys it uses itself: Alt+Shift with A, B, C, I, N, P, R, T, W, X or Z on Windows.
     commands: {
       'park-current-tab': {
         suggested_key: {
-          default: 'Alt+Shift+P',
+          default: 'Alt+Shift+S',
           mac: 'Command+Shift+P',
         },
         description: 'Park the current tab in the default project',
@@ -36,9 +40,15 @@ export default defineConfig({
         description: 'Open LinkShelf search',
       },
       'open-today': {
-        suggested_key: { default: 'Alt+Shift+T' },
+        suggested_key: { default: 'Alt+Shift+D' },
         description: 'Open LinkShelf Today',
       },
+      'park-window': { description: 'Park all tabs in this window' },
+      'park-other-tabs': { description: 'Park all tabs except this one' },
+      'park-left-tabs': { description: 'Park tabs to the left' },
+      'park-right-tabs': { description: 'Park tabs to the right' },
+      'park-all-windows': { description: 'Park all tabs in all windows' },
+      'open-manager': { description: 'Open the LinkShelf Manager' },
     },
   }),
 
