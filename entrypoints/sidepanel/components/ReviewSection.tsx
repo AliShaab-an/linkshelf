@@ -23,7 +23,7 @@ import { MoveLinkDialog } from './MoveLinkDialog';
 import { SavedLinkCard } from './SavedLinkCard';
 import { EmptyState, SkeletonCards } from './ui/Feedback';
 import { Dropdown } from './ui/Dropdown';
-import { buttonClass } from './ui/styles';
+import { buttonClass, listPanel } from './ui/styles';
 
 const ALL_PROJECTS = '*';
 const plural = (count: number) => `${count} ${count === 1 ? 'link' : 'links'}`;
@@ -352,7 +352,7 @@ export function ReviewSection() {
       {!isLoading && links.length > 0 && <p id="review-shortcuts" className="mb-2 hidden text-xs text-slate-600 sm:block">
         Keyboard: ↑ ↓ move between links · Enter restore · A archive · Delete remove · X select
       </p>}
-      <div ref={list} className="space-y-2" aria-describedby={links.length ? 'review-shortcuts' : undefined} onKeyDown={onListKeyDown}>
+      <div ref={list} className={shown.length ? listPanel : undefined} aria-describedby={links.length ? 'review-shortcuts' : undefined} onKeyDown={onListKeyDown}>
         {shown.map((link) => <SavedLinkCard key={link.id} layout="row" selected={selected.has(link.id)} onSelectChange={(checked) => toggle(link.id, checked)} link={link} projectName={projects.find((project) => project.id === link.projectId)?.name} isRestoring={workingId === link.id} onRestore={() => void restoreReviewLink(link)} onBookmark={() => void startBookmarking(link)} onEditTags={() => { setMessage(null); setError(null); setWarnings([]); setTagCandidate(link); }} onMove={() => startMoving(link)} onArchive={() => void runLinkAction(link, () => archiveLink(link.id), `Archived “${link.title}”.`)} onRemove={() => startRemoving(link)} />)}
       </div>
     </>

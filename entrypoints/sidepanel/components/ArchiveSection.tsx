@@ -17,7 +17,7 @@ import { listRange, LIST_PAGE_SIZE } from '../list-range';
 import { linkMatches, queryWords } from '@/domain/link-query';
 import { Dropdown } from './ui/Dropdown';
 import { Icon } from './ui/Icon';
-import { buttonClass } from './ui/styles';
+import { buttonClass, listPanel } from './ui/styles';
 
 const ALL_PROJECTS = '*';
 const plural = (count: number) => `${count} ${count === 1 ? 'link' : 'links'}`;
@@ -221,7 +221,7 @@ export function ArchiveSection() {
       {removeCandidate && <RemoveLinkDialog link={removeCandidate} feedback={<OperationFeedback {...feedback} pending={dialogPending ? 'Updating link…' : undefined} />} returnFocus={(invoker) => invoker ?? heading.current} isRemoving={dialogPending} onCancel={() => setRemoveCandidate(null)} onConfirm={() => void confirmRemove()} />}
       {tagCandidate && <TagLinkDialog link={tagCandidate} suggestions={[...new Set(links.flatMap((link) => link.tags ?? []))]} returnFocus={(invoker) => invoker ?? heading.current} onSaved={finishTagging} onCancel={() => setTagCandidate(null)} />}
       {isLoading && <SkeletonCards count={2} />}
-      {!isLoading && !error && !loadError && links.length === 0 && <EmptyState title="Archive is empty">Links you archive remain searchable and will appear here.</EmptyState>}
+      {!isLoading && !error && !loadError && links.length === 0 && <EmptyState icon="archive" title="Archive is empty">Links you archive remain searchable and will appear here.</EmptyState>}
       {!isLoading && links.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-3">
         <label className="relative min-w-0 flex-1 basis-64 sm:max-w-md">
           <span className="sr-only">Search the archive</span>
@@ -260,7 +260,7 @@ export function ArchiveSection() {
         </div>}
       </div>}
       <ListNavigation label="Archived links pages" range={range} count={filtered.length} onPage={setPage} />
-      <div ref={cards} data-page={range.page} className="space-y-2">
+      <div ref={cards} data-page={range.page} className={pageLinks.length ? listPanel : undefined}>
         {pageLinks.map((link) => <SavedLinkCard key={link.id} layout="row" selected={selected.has(link.id)} onSelectChange={(checked) => toggle(link.id, checked)} cardId={`archived-${link.id}`} link={link} projectName={projectNames.get(link.projectId)} isRestoring={workingId === link.id} onEditTags={() => { setMessage(null); setError(null); setWarnings([]); setTagCandidate(link); }} onUnarchive={() => void returnToProject(link)} onRemove={() => { if (!isRefreshing) startRemoving(link); }} />)}
       </div>
     </>

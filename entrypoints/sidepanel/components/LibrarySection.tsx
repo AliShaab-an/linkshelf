@@ -1,5 +1,9 @@
+import { addressLine } from '@/domain/behavior';
+import { copyLinks } from '../copy-links';
+import { useBehavior } from '../use-behavior';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { buildLibrary, filterLibrary, moveInLibrary, type LibraryCard, type LibraryLink } from '@/domain/library';
+import { projectFromHash } from '@/domain/manager';
 import type { RestoreMode, SavedLink } from '@/domain/schemas';
 import {
   createProject, deleteProject, getParkedSessionGroups, getProjects, getSettings, moveLink, removeLink, renameProject, restoreLink, restoreProject,
@@ -62,6 +66,16 @@ export function LibrarySection() {
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [load]);
 
+  // Opened from Home for one project: bring its card into view and mark it.
+  const [spotlight, setSpotlight] = useState(() => projectFromHash(location.hash));
+  const loaded = cards !== undefined;
+  useEffect(() => {
+    if (!loaded || !spotlight) return;
+    const title = document.getElementById(`lib-${spotlight}`);
+    title?.closest('section')?.scrollIntoView({ block: 'center' });
+    title?.focus({ preventScroll: true });
+  }, [loaded, spotlight]);
+
   const names = useMemo(() => new Map((cards ?? []).map(card => [card.project.id, card.project.name])), [cards]);
   const filtering = query.trim().length > 0;
   const visible = useMemo(() => {
@@ -99,6 +113,16 @@ export function LibrarySection() {
     } catch (caught) {
       setCards(before);
       setStatus(caught instanceof Error ? caught.message : 'LinkShelf could not move that link.');
+    }
+  }
+
+  const { addressDisplay } = useBehavior();
+  async function copy(entries: LibraryLink[]) {
+    setError('');
+    try { setStatus(await copyLinks(entries.map(entry => entry.link))); }
+    catch (caught) {
+      setStatus('');
+      setError(caught instanceof Error ? caught.message : 'LinkShelf could not copy.');
     }
   }
 
@@ -197,7 +221,7 @@ export function LibrarySection() {
       onSelect={setMoveTarget} onCancel={() => setMoveCandidate(undefined)}
       onConfirm={() => { const link = moveCandidate; setMoveCandidate(undefined); void move(link.id, moveTarget); }} />}
     {!cards && !error && <SkeletonCards count={3} />}
-    {cards && total === 0 && cards.length <= 1 && <EmptyState title="Nothing parked yet">Park some tabs from the sidebar and they will be laid out here by project.</EmptyState>}
+    {cards && total === 0 && cards.length <= 1 && <EmptyState icon="folder" title="Nothing parked yet">Park some tabs from the sidebar and they will be laid out here by project.</EmptyState>}
     {cards && (total > 0 || cards.length > 1) && <div className="gap-4 [column-width:19rem]">
       {visible.map(card => {
         const isOpen = expanded.has(card.project.id) || filtering;
@@ -206,7 +230,8 @@ export function LibrarySection() {
         const cardMode = mode?.projectId === card.project.id ? mode.kind : undefined;
         const fullCount = cards.find(full => full.project.id === card.project.id)?.links.length ?? card.links.length;
         return <section key={card.project.id} aria-labelledby={`lib-${card.project.id}`}
-          className={`mb-4 flex min-w-0 break-inside-avoid flex-col rounded-xl border bg-white p-3 transition-colors ${targeted ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : 'border-slate-200'}`}
+          className={`mb-4 flex min-w-0 break-inside-avoid flex-col rounded-xl border bg-white p-3 transition-colors ${targeted ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : spotlight === card.project.id ? 'border-blue-500 ring-2 ring-blue-200' : 'border-slate-200'}`}
+          onPointerDown={() => setSpotlight(undefined)}
           onDragEnter={event => { if (event.dataTransfer.types.includes(DRAG_TYPE)) event.preventDefault(); }}
           onDragOver={event => { if (event.dataTransfer.types.includes(DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setOver(card.project.id); } }}
           onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(undefined); }}
@@ -228,13 +253,14 @@ export function LibrarySection() {
               <button type="button" className={buttonClass('ghost')} onClick={() => setMode(undefined)}>Cancel</button>
             </form>
             : <div className="flex items-center justify-between gap-2">
-              <h3 id={`lib-${card.project.id}`} className="flex min-w-0 items-center gap-2 font-semibold text-slate-900">
-                <Icon name="folder" className="size-4 shrink-0 text-blue-700" /><span className="truncate" dir="auto">{card.project.name}</span>
+              <h3 id={`lib-${card.project.id}`} tabIndex={-1} className="flex min-w-0 items-center gap-2 text-base font-semibold text-slate-900 outline-none">
+                <Icon name="folder" className="size-4 shrink-0 text-slate-500" /><span className="truncate" dir="auto">{card.project.name}</span>
               </h3>
               <div className="flex shrink-0 items-center gap-1">
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{card.links.length}</span>
                 <Menu label={`${card.project.name} actions`} items={[
                   fullCount > 0 && { label: `Restore all (${fullCount})`, onSelect: () => startMode(card, 'restore'), disabled: busy !== undefined },
+                  fullCount > 0 && { label: `Copy ${plural(fullCount, 'link')}`, onSelect: () => void copy(cardsRef.current?.find(item => item.project.id === card.project.id)?.links ?? card.links) },
                   !card.project.isInbox && { label: 'Rename project', onSelect: () => startMode(card, 'rename') },
                   !card.project.isInbox && { label: 'Delete project', danger: true, onSelect: () => startMode(card, 'delete') },
                 ]} />
@@ -265,10 +291,11 @@ export function LibrarySection() {
                     disabled={busy !== undefined} title={entry.link.url} dir="auto" onClick={() => void open(entry)}>
                     {entry.link.title}
                   </button>
-                  <span className="block truncate text-xs text-slate-600">{entry.link.domain}{entry.sessionName ? ` · ${entry.sessionName}` : ''}</span>
+                  <span className="block truncate text-xs text-slate-600">{[addressLine(entry.link, addressDisplay), entry.sessionName].filter(Boolean).join(' · ')}</span>
                 </div>
                 <Menu label={`Actions for ${entry.link.title}`} items={[
                   { label: 'Open', onSelect: () => void open(entry), disabled: busy !== undefined },
+                  { label: 'Copy link', onSelect: () => void copy([entry]) },
                   cards.length > 1 && { label: 'Move to…', onSelect: () => startMoving(entry.link) },
                   { label: 'Move to the Bin', danger: true, onSelect: () => void remove(entry), disabled: busy !== undefined },
                 ]} />
@@ -281,6 +308,6 @@ export function LibrarySection() {
         </section>;
       })}
     </div>}
-    {cards && filtering && matches === 0 && <EmptyState title="No links match">Try another word, or clear the filter to see every project.</EmptyState>}
+    {cards && filtering && matches === 0 && <EmptyState icon="search" title="No links match">Try another word, or clear the filter to see every project.</EmptyState>}
   </div>;
 }

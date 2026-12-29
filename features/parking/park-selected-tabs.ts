@@ -10,6 +10,8 @@ import { closeSavedTab, type SafeTabCloseDependencies } from './safe-tab-close';
 
 export interface ParkSelectedTabsDependencies extends SafeTabCloseDependencies {
   persistTabs(input: ParkTabsInput): Promise<ParkTabsResult>;
+  /** Whether the person allows pinned tabs to be parked with others. */
+  includePinned?: boolean;
   /** Describes a tab's group so it can be restored. Optional: unavailable without the tabGroups permission. */
   describeGroup?(groupId: number): Promise<OriginalTabGroup | undefined>;
   /** Returns the URLs that already exist as parked links. */
@@ -44,7 +46,7 @@ export async function executeParkSelectedTabs(
     }
   }
 
-  if (tabs.some((tab) => !tab.url || !isEligibleUrl(tab.url) || tab.pinned)) {
+  if (tabs.some((tab) => !tab.url || !isEligibleUrl(tab.url) || (tab.pinned && !dependencies.includePinned))) {
     return {
       success: false,
       saved: false,

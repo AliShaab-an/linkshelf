@@ -1,7 +1,8 @@
 import type { ReactNode, Ref } from 'react';
 import { useDisclosure } from '../useDisclosure';
+import { iconButton } from './styles';
 
-export function Disclosure({ label, triggerContent, disabled, unavailable, triggerRef, panelWidth = 'w-52', children }: {
+export function Disclosure({ label, triggerContent, disabled, unavailable, triggerRef, panelWidth = 'w-52', iconOnly = false, children }: {
   label: string;
   triggerContent: ReactNode;
   disabled?: boolean;
@@ -9,6 +10,8 @@ export function Disclosure({ label, triggerContent, disabled, unavailable, trigg
   triggerRef?: Ref<HTMLButtonElement>;
   /** Tailwind width class for the panel. */
   panelWidth?: string;
+  /** Draws the trigger as a plain icon instead of an outlined button. */
+  iconOnly?: boolean;
   children(close: () => void): ReactNode;
 }) {
   const disclosure = useDisclosure();
@@ -25,7 +28,7 @@ export function Disclosure({ label, triggerContent, disabled, unavailable, trigg
     }} type="button" aria-label={label} title={unavailable?.reason ?? label} aria-expanded={disclosure.open}
       aria-disabled={unavailable ? true : undefined} aria-describedby={unavailable?.descriptionId}
       aria-controls={disclosure.open ? disclosure.id : undefined} disabled={disabled}
-      className="dropdown-trigger aria-disabled:opacity-65"
+      className={iconOnly ? iconButton : 'dropdown-trigger aria-disabled:opacity-65'}
       onClick={() => { if (!unavailable) disclosure.toggle(); }}>
       {triggerContent}
     </button>

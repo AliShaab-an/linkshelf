@@ -2,6 +2,8 @@
 
 LinkShelf is a local-first Chrome extension for parking tabs temporarily, organizing them by project, receiving reminders, searching them alongside Chrome bookmarks, and deciding whether to restore, bookmark, archive, or remove each link.
 
+Park one tab, the whole window, or the tabs beside it from the popup, the right-click menu, a shortcut or a single click on the toolbar icon, and undo it from the notification. Type `ls` in the address bar to search saved links.
+
 ## Development
 
 ```bash
@@ -10,6 +12,16 @@ npm run dev
 ```
 
 Load `.output/chrome-mv3` as an unpacked extension from `chrome://extensions`.
+
+### Account features with a local backend
+
+Accounts are hidden unless the build knows the backend address.
+
+1. Copy `.env.example` to `.env.development` (ignored by Git). It points at `https://linkshelf-backend.test`.
+2. Run `npm run dev`, or `npm run build:dev` and load `.output/chrome-mv3-dev` unpacked.
+3. Open the Manager › Settings › Account.
+
+Development builds use a fixed key, so their ID is always `chlfgppaffnmojfjkdaidgoicejmfhmi`; the backend must allow `chrome-extension://chlfgppaffnmojfjkdaidgoicejmfhmi` in `LINKSHELF_EXTENSION_ORIGINS`. Release builds (`npm run build`, `npm run zip`) contain neither the key nor a backend address.
 
 ## Verification and release
 

@@ -1,10 +1,16 @@
+import { QUICK_PARK_SCOPES, type QuickParkScope } from '@/features/parking/quick-park';
 import type { OperationWarnings } from '@/features/operations/secondary-result';
 import type { RawRecoveryExport, StorageStatus } from '@/domain/recovery';
 import type { RecoveryBackupPreview } from '@/storage/repository';
 import { SettingsPatchSchema, type SettingsPatch } from '@/domain/schemas';
-import { ManagerSectionSchema, type ManagerSection } from '@/domain/manager';
+import { ManagerSectionSchema, SettingsPageSchema, type ManagerSection, type SettingsPage } from '@/domain/manager';
 import type { SnapshotSummary } from '@/domain/snapshots';
 import type { AutoBackupList } from '@/features/backups/auto-backup-service';
+import type { AccountResult } from '@/features/account/account-service';
+import type { CloudResult, CloudView } from '@/features/account/cloud-backup-service';
+import type { ShareResult, ShareView } from '@/features/account/share-service';
+import type { SyncResult, SyncView } from '@/features/account/sync-service';
+import type { SharedCollectionSummary } from '@/features/account/share-api';
 import type {
   LinkShelfBackup,
   ParkingSession,
@@ -196,6 +202,7 @@ export interface WindowTabCandidate {
   index: number;
   active: boolean;
   pinned: boolean;
+  faviconUrl?: string;
   status: WindowTabStatus;
   reason?: string;
 }
@@ -523,7 +530,8 @@ export type LinkLifecycleResponse = OperationWarnings & (
 
 export interface RestoreSessionMessage {
   type: 'RESTORE_SESSION';
-  payload: { sessionId: string };
+  /** `newWindow` opens the session in a window of its own whatever the setting says. */
+  payload: { sessionId: string; newWindow?: boolean };
 }
 
 export type RestoreMode = 'normal' | 'unloaded';
@@ -1011,7 +1019,8 @@ export function isRestoreSessionMessage(
   return (
     candidate.type === 'RESTORE_SESSION' &&
     typeof candidate.payload?.sessionId === 'string' &&
-    candidate.payload.sessionId.length > 0
+    candidate.payload.sessionId.length > 0 &&
+    (candidate.payload.newWindow === undefined || typeof candidate.payload.newWindow === 'boolean')
   );
 }
 
@@ -1378,10 +1387,11 @@ export async function getTags(): Promise<GetTagsResponse> {
 
 export async function restoreSession(
   sessionId: string,
+  options: { newWindow?: boolean } = {},
 ): Promise<RestoreSessionResponse> {
   const message: RestoreSessionMessage = {
     type: 'RESTORE_SESSION',
-    payload: { sessionId },
+    payload: { sessionId, ...(options.newWindow ? { newWindow: true } : {}) },
   };
   const response = (await browser.runtime.sendMessage(message)) as unknown;
   assertResponse(response);
@@ -1530,7 +1540,23 @@ async function sendRatePromptMessage(action: RatePromptAction): Promise<RateProm
 export const getRatePrompt = () => sendRatePromptMessage('get');
 export const answerRatePrompt = (answer: Exclude<RatePromptAction, 'get'>) => sendRatePromptMessage(answer);
 
-export interface OpenManagerMessage { type: 'OPEN_MANAGER'; payload: { section: ManagerSection; windowId?: number } }
+/** Parks several tabs at once into the default project, following the person's one-click settings. */
+export interface QuickParkMessage { type: 'QUICK_PARK'; payload: { scope: QuickParkScope; tabId: number } }
+export type QuickParkResponse = { success: true; title: string; message: string } | { success: false; error: { message: string } };
+
+export function isQuickParkMessage(message: unknown): message is QuickParkMessage {
+  const candidate = message as Partial<QuickParkMessage> | null;
+  return typeof candidate === 'object' && candidate !== null && candidate.type === 'QUICK_PARK' &&
+    QUICK_PARK_SCOPES.includes(candidate.payload?.scope as QuickParkScope) && Number.isInteger(candidate.payload?.tabId);
+}
+
+export async function quickPark(scope: QuickParkScope, tabId: number): Promise<QuickParkResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'QUICK_PARK', payload: { scope, tabId } } satisfies QuickParkMessage)) as unknown;
+  assertResponse(response);
+  return response as QuickParkResponse;
+}
+
+export interface OpenManagerMessage { type: 'OPEN_MANAGER'; payload: { section: ManagerSection; windowId?: number; page?: SettingsPage } }
 export type OpenManagerResponse = { success: true } | { success: false; error: { message: string } };
 
 export function isOpenManagerMessage(message: unknown): message is OpenManagerMessage {
@@ -1538,13 +1564,141 @@ export function isOpenManagerMessage(message: unknown): message is OpenManagerMe
   if (typeof candidate !== 'object' || candidate === null || candidate.type !== 'OPEN_MANAGER') return false;
   const payload = candidate.payload;
   return typeof payload === 'object' && payload !== null && ManagerSectionSchema.safeParse(payload.section).success &&
-    (payload.windowId === undefined || Number.isInteger(payload.windowId));
+    (payload.windowId === undefined || Number.isInteger(payload.windowId)) &&
+    (payload.page === undefined || (payload.section === 'settings' && SettingsPageSchema.safeParse(payload.page).success));
 }
 
-/** Opens the Manager page at a section, reusing an open Manager tab. */
-export async function openManager(section: ManagerSection, windowId?: number): Promise<OpenManagerResponse> {
-  const message: OpenManagerMessage = { type: 'OPEN_MANAGER', payload: { section, windowId } };
+/** Opens the Manager page at a section (and a Settings page), reusing an open Manager tab. */
+export async function openManager(section: ManagerSection, windowId?: number, page?: SettingsPage): Promise<OpenManagerResponse> {
+  const message: OpenManagerMessage = { type: 'OPEN_MANAGER', payload: { section, windowId, ...(page ? { page } : {}) } };
   const response = (await browser.runtime.sendMessage(message)) as unknown;
   assertResponse(response);
   return response as OpenManagerResponse;
+}
+
+export const ACCOUNT_MESSAGE_TYPES = [
+  'ACCOUNT_GET',
+  'ACCOUNT_START_SIGN_IN',
+  'ACCOUNT_START_SIGN_UP',
+  'ACCOUNT_POLL_SIGN_IN',
+  'ACCOUNT_OPEN_SIGN_IN_PAGE',
+  'ACCOUNT_CANCEL_SIGN_IN',
+  'ACCOUNT_REFRESH',
+  'ACCOUNT_SIGN_OUT',
+] as const;
+export interface AccountMessage { type: typeof ACCOUNT_MESSAGE_TYPES[number] }
+export type AccountResponse = AccountResult;
+
+export function isAccountMessage(message: unknown): message is AccountMessage {
+  const candidate = message as Partial<AccountMessage> | null;
+  return typeof candidate === 'object' && candidate !== null &&
+    (ACCOUNT_MESSAGE_TYPES as readonly unknown[]).includes(candidate.type);
+}
+
+async function sendAccountMessage(type: AccountMessage['type']): Promise<AccountResponse> {
+  const response = (await browser.runtime.sendMessage({ type } satisfies AccountMessage)) as unknown;
+  assertResponse(response);
+  return response as AccountResponse;
+}
+export const getAccount = () => sendAccountMessage('ACCOUNT_GET');
+export const startAccountSignIn = () => sendAccountMessage('ACCOUNT_START_SIGN_IN');
+export const startAccountSignUp = () => sendAccountMessage('ACCOUNT_START_SIGN_UP');
+export const pollAccountSignIn = () => sendAccountMessage('ACCOUNT_POLL_SIGN_IN');
+export const openAccountSignInPage = () => sendAccountMessage('ACCOUNT_OPEN_SIGN_IN_PAGE');
+export const cancelAccountSignIn = () => sendAccountMessage('ACCOUNT_CANCEL_SIGN_IN');
+export const refreshAccount = () => sendAccountMessage('ACCOUNT_REFRESH');
+export const signOutAccount = () => sendAccountMessage('ACCOUNT_SIGN_OUT');
+
+export type CloudBackupAction =
+  | { action: 'state' }
+  | { action: 'setup'; encryption: 'standard' | 'private'; passphrase?: string; replaceExisting?: boolean }
+  | { action: 'unlock'; passphrase: string }
+  | { action: 'recover'; recoveryKey: string; newPassphrase: string }
+  | { action: 'change-passphrase'; newPassphrase: string }
+  | { action: 'backup' }
+  | { action: 'restore'; id: string }
+  | { action: 'delete'; id: string }
+  | { action: 'automatic'; enabled: boolean };
+export interface CloudBackupMessage { type: 'CLOUD_BACKUP'; payload: CloudBackupAction }
+export type CloudBackupResponse = CloudResult<{ recoveryKey?: string; backup?: LinkShelfBackup; name?: string }>;
+export type { CloudView };
+
+export function isCloudBackupMessage(message: unknown): message is CloudBackupMessage {
+  const candidate = message as Partial<CloudBackupMessage> | null;
+  if (typeof candidate !== 'object' || candidate === null || candidate.type !== 'CLOUD_BACKUP') return false;
+  const payload = candidate.payload as Record<string, unknown> | undefined;
+  if (typeof payload !== 'object' || payload === null) return false;
+  const text = (key: string) => typeof payload[key] === 'string' && (payload[key] as string).length > 0 && (payload[key] as string).length <= 1024;
+  switch (payload.action) {
+    case 'state': case 'backup': return true;
+    case 'setup':
+      return (payload.encryption === 'standard' || (payload.encryption === 'private' && text('passphrase'))) &&
+        (payload.replaceExisting === undefined || typeof payload.replaceExisting === 'boolean');
+    case 'unlock': return text('passphrase');
+    case 'recover': return text('recoveryKey') && text('newPassphrase');
+    case 'change-passphrase': return text('newPassphrase');
+    case 'restore': case 'delete': return text('id');
+    case 'automatic': return typeof payload.enabled === 'boolean';
+    default: return false;
+  }
+}
+
+export async function cloudBackup(payload: CloudBackupAction): Promise<CloudBackupResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'CLOUD_BACKUP', payload } satisfies CloudBackupMessage)) as unknown;
+  assertResponse(response);
+  return response as CloudBackupResponse;
+}
+
+export type SharedCollectionsAction =
+  | { action: 'state' }
+  | { action: 'share'; projectId: string; includeNotes: boolean; expiresInDays?: 1 | 7 | 30 | 90 | null }
+  | { action: 'stop'; id: string };
+export interface SharedCollectionsMessage { type: 'SHARED_COLLECTIONS'; payload: SharedCollectionsAction }
+export type SharedCollectionsResponse = ShareResult<{ shared?: SharedCollectionSummary }>;
+export type { ShareView };
+
+export function isSharedCollectionsMessage(message: unknown): message is SharedCollectionsMessage {
+  const candidate = message as Partial<SharedCollectionsMessage> | null;
+  if (typeof candidate !== 'object' || candidate === null || candidate.type !== 'SHARED_COLLECTIONS') return false;
+  const payload = candidate.payload as Record<string, unknown> | undefined;
+  if (typeof payload !== 'object' || payload === null) return false;
+  const id = (key: string) => typeof payload[key] === 'string' && (payload[key] as string).length > 0 && (payload[key] as string).length <= 64;
+  switch (payload.action) {
+    case 'state': return true;
+    case 'share':
+      return id('projectId') && typeof payload.includeNotes === 'boolean' &&
+        (payload.expiresInDays === undefined || payload.expiresInDays === null || [1, 7, 30, 90].includes(payload.expiresInDays as number));
+    case 'stop': return id('id');
+    default: return false;
+  }
+}
+
+export async function sharedCollections(payload: SharedCollectionsAction): Promise<SharedCollectionsResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'SHARED_COLLECTIONS', payload } satisfies SharedCollectionsMessage)) as unknown;
+  assertResponse(response);
+  return response as SharedCollectionsResponse;
+}
+
+export type SyncAction =
+  | { action: 'state' }
+  | { action: 'enable' }
+  | { action: 'disable' }
+  | { action: 'sync-now' }
+  | { action: 'delete-server-copy' };
+export interface SyncMessage { type: 'SYNC'; payload: SyncAction }
+export type SyncResponse = SyncResult;
+export type { SyncView };
+
+export function isSyncMessage(message: unknown): message is SyncMessage {
+  const candidate = message as Partial<SyncMessage> | null;
+  if (typeof candidate !== 'object' || candidate === null || candidate.type !== 'SYNC') return false;
+  const payload = candidate.payload as Record<string, unknown> | undefined;
+  return typeof payload === 'object' && payload !== null &&
+    ['state', 'enable', 'disable', 'sync-now', 'delete-server-copy'].includes(payload.action as string);
+}
+
+export async function sync(payload: SyncAction): Promise<SyncResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'SYNC', payload } satisfies SyncMessage)) as unknown;
+  assertResponse(response);
+  return response as SyncResponse;
 }

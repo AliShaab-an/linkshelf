@@ -160,6 +160,8 @@ try {
   await assertStored(failed, failed.map(link => link.id));
 
   for (const interruptedBeforeCommit of [false, true]) {
+    // Playwright cannot inspect the worker that replaces a stopped one, so each case starts with a fresh browser.
+    if (interruptedBeforeCommit) await h.restart();
     const targets = await prepare(4);
     await probe(interruptedBeforeCommit ? { holdWrite: 1 } : { holdCreate: 3 });
     const pending = h.rpc(project('normal')).catch(() => undefined);

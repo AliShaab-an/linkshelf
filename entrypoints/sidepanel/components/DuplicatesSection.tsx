@@ -89,7 +89,7 @@ export function DuplicatesSection() {
           <div className="flex items-center gap-2">
             <LinkFavicon link={group.links[0]} />
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-sm font-semibold text-slate-900" dir="auto">{group.links[0].title}</h3>
+              <h3 className="truncate text-left text-sm font-semibold text-slate-900" dir="auto">{group.links[0].title}</h3>
               <p className="truncate text-xs text-slate-600" title={group.normalizedUrl}>{group.normalizedUrl}</p>
             </div>
             <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{plural(group.links.length, 'copy', 'copies')}</span>
@@ -97,7 +97,7 @@ export function DuplicatesSection() {
           <ul className="mt-2 divide-y divide-slate-100">
             {group.links.map(link => <li key={link.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
               <div className="min-w-0 flex-1 basis-56">
-                <p className="truncate text-slate-900" dir="auto">{link.title}</p>
+                <p className="truncate text-left text-slate-900" dir="auto">{link.title}</p>
                 <p className="truncate text-xs text-slate-600">
                   {names.get(link.projectId) ?? 'Unknown project'} · {link.status === 'archived' ? 'Archived' : 'Parked'} · Saved {formatLinkDate(link.createdAt)}
                 </p>

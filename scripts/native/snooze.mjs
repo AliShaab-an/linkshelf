@@ -31,7 +31,9 @@ try {
   await page.getByRole('heading', { name: 'Due link' }).waitFor();
 
   // Snooze to tomorrow morning from a due card.
-  await page.getByRole('button', { name: 'More link actions' }).click();
+  const today = page.getByRole('navigation', { name: 'LinkShelf sections' }).getByRole('button', { name: 'Today', exact: true });
+  await poll(() => today.innerText(), text => /\b1\b/.test(text), 'the Today tab counts the due reminder');
+  assert.equal(await page.getByRole('button', { name: 'More link actions' }).count(), 0, 'Snooze is not hidden in a menu');
   await page.getByRole('button', { name: 'Snooze…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('heading', { name: /Snooze “Due link”/ }).waitFor();
@@ -40,6 +42,7 @@ try {
   await dialog.getByRole('button', { name: /^Tomorrow morning/ }).click();
   await page.getByText(/Snoozed “Due link” until/).waitFor();
   await page.getByText('Nothing due').waitFor();
+  await poll(() => today.innerText(), text => !/\d/.test(text), 'the count clears once nothing is due');
   const expected = await page.evaluate(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 9).toISOString(); });
   const snoozed = (await h.database()).links.find(item => item.id === 'due');
   assert.equal(snoozed.reminderAt, expected);

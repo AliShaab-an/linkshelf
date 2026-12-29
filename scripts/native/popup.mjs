@@ -52,6 +52,14 @@ try {
   await details.click();
   const reminder = '2099-01-01T10:00';
   await popup.getByLabel('Reminder', { exact: true }).fill(reminder);
+  // A quick choice fills the same field, and choosing it again clears it.
+  const tomorrow = popup.getByRole('group', { name: 'Quick reminders' }).getByRole('button', { name: 'Tomorrow morning' });
+  await tomorrow.click();
+  assert.match(await popup.getByLabel('Reminder', { exact: true }).inputValue(), /T09:00$/);
+  assert.equal(await tomorrow.getAttribute('aria-pressed'), 'true');
+  await tomorrow.click();
+  assert.equal(await popup.getByLabel('Reminder', { exact: true }).inputValue(), '');
+  await popup.getByLabel('Reminder', { exact: true }).fill(reminder);
   await details.click();
   await details.getByText('· Both added', { exact: true }).waitFor();
   for (const [width, factor, label] of [[320, 1, '320'], [400, 1, '400'], [640, 2, '200-percent']]) {

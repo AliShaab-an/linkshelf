@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { managerSectionFromHash, settingsPageFromHash } from './manager';
+import { managerProjectHash, managerSectionFromHash, projectFromHash, settingsPageFromHash } from './manager';
 import { isOpenManagerMessage } from '@/messaging/contracts';
 
 describe('Manager page sections', () => {
@@ -28,5 +28,18 @@ describe('Manager page sections', () => {
     expect(isOpenManagerMessage({ type: 'OPEN_MANAGER', payload: { section: 'today' } })).toBe(false);
     expect(isOpenManagerMessage({ type: 'OPEN_MANAGER', payload: { section: 'review', windowId: 1.5 } })).toBe(false);
     expect(isOpenManagerMessage({ type: 'OPEN_MANAGER' })).toBe(false);
+  });
+});
+
+describe('project addresses', () => {
+  it('round-trips a project id, including characters that are special in an address', () => {
+    expect(projectFromHash(managerProjectHash('a/b c'))).toBe('a/b c');
+    expect(managerSectionFromHash(managerProjectHash('a/b c'))).toBe('library');
+  });
+
+  it('ignores other sections and malformed addresses', () => {
+    expect(projectFromHash('#library')).toBeUndefined();
+    expect(projectFromHash('#settings/data')).toBeUndefined();
+    expect(projectFromHash('#library/%')).toBeUndefined();
   });
 });

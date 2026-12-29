@@ -163,9 +163,9 @@ try {
     assert.equal(await actions.getAttribute('id'), id);
     assert.equal(await firstMore.getAttribute('aria-expanded'), 'true');
     await page.keyboard.press('Tab');
-    await active(actions.getByRole('button', { name: 'Move to project', exact: true }));
+    await active(actions.getByRole('button', { name: 'Copy link', exact: true }));
     await page.keyboard.press('Tab');
-    await active(actions.getByRole('button', { name: 'Archive', exact: true }));
+    await active(actions.getByRole('button', { name: 'Move to project', exact: true }));
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await active(firstMore);
@@ -183,7 +183,7 @@ try {
     await page.keyboard.press('Enter');
     assert.equal(await actions.count(), 1);
     assert.equal(await firstMore.getAttribute('aria-expanded'), 'false');
-    await heading('Saved').click();
+    await backdrop();
     await actions.waitFor({ state: 'hidden' });
     await firstMore.focus();
     await page.keyboard.press('Enter');
@@ -392,7 +392,6 @@ try {
     const spacing = page.getByRole('radio', { name: 'Comfortable', exact: true });
     await desktop.waitFor();
     await poll(() => desktop.isChecked(), checked => !checked, 'notifications initially off');
-    assert.equal(await button('Manage keyboard shortcuts').evaluate(el => getComputedStyle(el).cursor), 'pointer');
     assert.equal(await project.evaluate(el => getComputedStyle(el).cursor), 'pointer');
     assert.equal(await desktop.evaluate(el => getComputedStyle(el).cursor), 'pointer');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

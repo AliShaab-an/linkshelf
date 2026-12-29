@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { managerSectionFromHash, type ManagerSection } from '@/domain/manager';
+import { managerSectionFromHash, searchFromHash, type ManagerSection } from '@/domain/manager';
 import { ArchiveSection } from '../sidepanel/components/ArchiveSection';
 import { HomeSection } from '../sidepanel/components/HomeSection';
 import { LibrarySection } from '../sidepanel/components/LibrarySection';
 import { ReviewSection } from '../sidepanel/components/ReviewSection';
 import { SettingsSection } from '../sidepanel/components/SettingsSection';
+import { AccountTopBar } from '../sidepanel/components/AccountTopBar';
 import { TrashPanel } from '../sidepanel/components/TrashPanel';
 import { SearchSection } from '../sidepanel/components/SearchSection';
 import { DuplicatesSection } from '../sidepanel/components/DuplicatesSection';
@@ -14,14 +15,15 @@ import { Icon, type IconName } from '../sidepanel/components/ui/Icon';
 import { hasActiveModal } from '../sidepanel/components/ui/Modal';
 import { useInterfaceTheme, type InterfaceTheme } from '../sidepanel/use-interface-theme';
 
-const sections: { id: ManagerSection; label: string; icon: IconName }[] = [
+/** `apart` starts a new group: everyday lists, then clearing up, then Settings. */
+const sections: { id: ManagerSection; label: string; icon: IconName; apart?: boolean }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'library', label: 'Library', icon: 'folder' },
   { id: 'review', label: 'Review', icon: 'check' },
-  { id: 'archive', label: 'Archive', icon: 'archive' },
+  { id: 'archive', label: 'Archive', icon: 'archive', apart: true },
   { id: 'bin', label: 'Bin', icon: 'trash' },
   { id: 'duplicates', label: 'Duplicates', icon: 'copy' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+  { id: 'settings', label: 'Settings', icon: 'settings', apart: true },
 ];
 
 /** Search is reached from the top bar rather than the navigation. */
@@ -59,7 +61,7 @@ function useNavigationCounts() {
 function App() {
   const appearance = useInterfaceTheme();
   const [section, setSection] = useState<ManagerSection>(() => managerSectionFromHash(location.hash));
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchFromHash(location.hash) ?? '');
   const searchInput = useRef<HTMLInputElement>(null);
   const counts = useNavigationCounts();
 
@@ -81,7 +83,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const follow = () => setSection(managerSectionFromHash(location.hash));
+    const follow = () => {
+      setSection(managerSectionFromHash(location.hash));
+      const asked = searchFromHash(location.hash);
+      if (asked !== undefined) setQuery(asked);
+    };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
@@ -113,18 +119,18 @@ function App() {
       {/* The aside fills the full height so its border never ends early; its contents stay in view while the page scrolls. */}
       <aside className="border-b border-slate-200 bg-white md:border-r md:border-b-0">
         <div className="md:sticky md:top-0">
-        <div className="flex items-center gap-2 px-4 py-3">
+        <div className="flex min-h-14 items-center gap-2 px-4">
           <img src="/icon/48.png" alt="" className="size-7 rounded-lg" />
           <h1 className="text-base font-bold tracking-tight">LinkShelf Manager</h1>
         </div>
-        <nav aria-label="Manager sections" className="flex flex-wrap gap-1 px-2 pb-2 md:flex-col md:flex-nowrap md:pb-0">
+        <nav aria-label="Manager sections" className="flex flex-wrap gap-1 px-2 pb-2 md:flex-col md:flex-nowrap md:gap-0.5 md:pt-2 md:pb-0">
           {sections.map(item => <a key={item.id} href={`#${item.id}`}
             aria-current={section === item.id ? 'page' : undefined}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm ${section === item.id ? 'bg-blue-700 font-bold text-white' : 'font-medium text-slate-700 hover:bg-slate-100'}`}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm ${item.apart ? 'md:mt-4' : ''} ${section === item.id ? 'nav-active bg-blue-50 font-bold text-blue-800' : 'font-medium text-slate-700 hover:bg-slate-100'}`}
             onClick={event => { if (hasActiveModal()) event.preventDefault(); }}>
             <Icon name={item.icon} className="size-4" />
             {item.label}
-            {counts[item.id] ? <span className={`ml-auto min-w-6 rounded-full px-1.5 text-center text-xs font-semibold ${section === item.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {counts[item.id] ? <span className={`ml-auto min-w-6 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums ${section === item.id ? 'text-blue-800' : 'bg-slate-100 text-slate-700'}`}>
               <span className="sr-only">, </span>{counts[item.id]}<span className="sr-only"> {item.id === 'bin' ? 'removed' : 'waiting'}</span>
             </span> : null}
           </a>)}
@@ -138,11 +144,11 @@ function App() {
               <label className="sr-only" htmlFor="manager-search">Search saved links</label>
               <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
               <input ref={searchInput} id="manager-search" type="search" value={query} placeholder="Search links ( / )"
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm" onChange={event => search(event.target.value)} />
+                className="saved-project-filter min-h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm" onChange={event => search(event.target.value)} />
             </form>
             <div className="flex shrink-0 items-center gap-3">
               <ThemeSwitch appearance={appearance} />
-              {/* Room for the signed-in account and its actions. */}
+              <AccountTopBar />
             </div>
           </div>
         </div>
@@ -171,7 +177,7 @@ const themes: { value: InterfaceTheme; label: string; icon: IconName }[] = [
 function ThemeSwitch({ appearance }: { appearance: { theme: InterfaceTheme; changeTheme(value: InterfaceTheme): void } }) {
   return <div role="group" aria-label="Theme" className="inline-flex rounded-lg border border-slate-200 p-0.5">
     {themes.map(item => <button key={item.value} type="button" aria-label={item.label} aria-pressed={appearance.theme === item.value} title={item.label}
-      className={`inline-flex size-9 items-center justify-center rounded-md ${appearance.theme === item.value ? 'bg-blue-700 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+      className={`inline-flex size-9 items-center justify-center rounded-md ${appearance.theme === item.value ? 'nav-active bg-blue-50 text-blue-800' : 'text-slate-600 hover:bg-slate-100'}`}
       onClick={() => appearance.changeTheme(item.value)}>
       <Icon name={item.icon} className="size-4" />
     </button>)}

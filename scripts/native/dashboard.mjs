@@ -52,12 +52,28 @@ try {
   checks.push('Projects are listed by waiting links, and empty projects are left out');
 
   const recent = page.getByRole('region', { name: 'Recently parked' });
-  assert.equal(await recent.getByRole('listitem').count(), 3);
+  assert.equal(await recent.getByRole('listitem').count(), 4, 'every session that still has parked links, up to five');
   assert.match(await recent.innerText(), /10 days ago/);
   const backups = page.getByRole('region', { name: 'Backups' });
   assert.match(await backups.innerText(), /Automatic backups are on/);
   assert.equal(await backups.getByRole('link', { name: 'Backup settings' }).getAttribute('href'), '#settings/data');
   checks.push('Home lists recent sessions and reports automatic backup status');
+
+  // Due links can be handled right here, and the page follows the change.
+  const dueNow = page.getByRole('region', { name: 'Reminders due now' });
+  await dueNow.getByRole('heading', { name: 'Link c' }).waitFor();
+  await dueNow.getByRole('button', { name: 'Snooze…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Tomorrow morning/ }).click();
+  await dueNow.getByText(/Snoozed “Link c” until/).waitFor();
+  await poll(() => due.innerText(), text => /Nothing is due right now/.test(text), 'the Reminders due tile follows');
+  checks.push('Home lists due links with Snooze and updates its counts');
+
+  await page.getByRole('region', { name: 'Waiting by project' }).getByRole('link', { name: /Reading list/ }).click();
+  await page.getByRole('heading', { name: 'Library', exact: true }).waitFor();
+  await poll(() => page.evaluate(() => document.activeElement?.textContent), text => text === 'Reading list', 'the project card has focus in the Library');
+  await managerLink(page, 'Home').click();
+  await tile('To review').waitFor();
+  checks.push('A project on Home opens its card in the Library');
 
   await page.getByRole('main').screenshot({ path: path.join(h.output, 'home-dashboard.png') });
 

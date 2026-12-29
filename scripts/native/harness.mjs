@@ -25,8 +25,8 @@ export const managerLink = (page, name) => page.getByRole('navigation', { name: 
  * Park, Saved, Search and Today in the sidebar; Home, Review, Archive and Settings on the Manager page.
  */
 export async function navigateSidebar(page, name) {
-  // Your data and About are pages inside Settings, opened by their address.
-  const settingsPage = { 'Your data': 'data', About: 'about' }[name];
+  // These are pages inside Settings, opened by their address.
+  const settingsPage = { 'Toolbar and shortcuts': 'toolbar', 'Your data': 'data', About: 'about' }[name];
   if (settingsPage) {
     await page.goto(new URL(`/manager.html#settings/${settingsPage}`, page.url()).href);
     await poll(() => page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name, exact: true }).getAttribute('aria-current'),
@@ -159,7 +159,8 @@ export async function createHarness({ pagePath = 'sidepanel.html', prepareBuild 
     await h.page.evaluate(value => chrome.storage.local.set({ linkshelfDatabase: value }), value);
     return h.rpc({ type: 'RECHECK_STORAGE' });
   };
-  h.worker = () => h.context.serviceWorkers().find(worker => worker.url().startsWith(`chrome-extension://${h.id}/`));
+  // The newest one: a worker that was just stopped can still be listed for a moment.
+  h.worker = () => h.context.serviceWorkers().findLast(worker => worker.url().startsWith(`chrome-extension://${h.id}/`));
   h.surface = async (name = 'sidepanel') => {
     const page = await h.context.newPage();
     await page.goto(`chrome-extension://${h.id}/${name}.html`);
