@@ -45,7 +45,17 @@ export default function App() {
             <div><dt className="font-semibold">Bookmarks</dt><dd className="mt-1 text-slate-600">Search native bookmarks and convert a parked link into a bookmark you explicitly request.</dd></div>
             <div><dt className="font-semibold">Storage</dt><dd className="mt-1 text-slate-600">Keep projects, links, notes, reminders, and settings locally.</dd></div>
             <div><dt className="font-semibold">Alarms and notifications</dt><dd className="mt-1 text-slate-600">Schedule reminders you create and display them at the requested time.</dd></div>
+            <div><dt className="font-semibold">Right-click menu</dt><dd className="mt-1 text-slate-600">Park tabs or save a link from any page. You can turn this menu off in Settings.</dd></div>
           </dl>
+        </section>
+
+        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-bold">Three quick ways to use it</h2>
+          <ul className="mt-3 list-disc space-y-2 ps-5 text-sm text-slate-600">
+            <li><strong className="text-slate-900">Click the icon</strong> to park this tab or the whole window. In Settings you can make one click park everything, open the sidebar, or open the Manager.</li>
+            <li><strong className="text-slate-900">Right-click a page</strong> to park the other tabs, or a link to save it without opening it. Parked by mistake? The notification has Undo.</li>
+            <li><strong className="text-slate-900">Type <kbd className="font-sans">ls</kbd> in the address bar</strong>, press Space, and find any saved link.</li>
+          </ul>
         </section>
 
         {error && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="alert">{error}</p>}

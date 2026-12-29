@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { managerSectionFromHash, type ManagerSection } from '@/domain/manager';
+import { managerSectionFromHash, searchFromHash, type ManagerSection } from '@/domain/manager';
 import { ArchiveSection } from '../sidepanel/components/ArchiveSection';
 import { HomeSection } from '../sidepanel/components/HomeSection';
 import { LibrarySection } from '../sidepanel/components/LibrarySection';
@@ -61,7 +61,7 @@ function useNavigationCounts() {
 function App() {
   const appearance = useInterfaceTheme();
   const [section, setSection] = useState<ManagerSection>(() => managerSectionFromHash(location.hash));
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchFromHash(location.hash) ?? '');
   const searchInput = useRef<HTMLInputElement>(null);
   const counts = useNavigationCounts();
 
@@ -83,7 +83,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const follow = () => setSection(managerSectionFromHash(location.hash));
+    const follow = () => {
+      setSection(managerSectionFromHash(location.hash));
+      const asked = searchFromHash(location.hash);
+      if (asked !== undefined) setQuery(asked);
+    };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);

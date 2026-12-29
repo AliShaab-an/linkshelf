@@ -1,4 +1,4 @@
-import type { SavedLink } from '@/domain/schemas';
+import type { SavedLink, Settings } from '@/domain/schemas';
 import { restoreIdentity, sameRestoreIdentity, type RestoreIdentity } from '@/domain/restore-identity';
 import type { RestoreLinkMessage, RestoreProjectMessage, RestoreSessionMessage } from '@/messaging/contracts';
 import type { LinkShelfRepository } from '@/storage/repository';
@@ -14,7 +14,7 @@ export const TAB_GROUP_WARNING = 'Links opened, but Chrome could not restore som
 
 interface RestoreTabsApi {
   query(query: { windowId: number }): Promise<unknown[]>;
-  create(input: { url: string; active: boolean; windowId: number; index?: number }): Promise<{ id?: number }>;
+  create(input: { url: string; active: boolean; windowId: number; index?: number; pinned?: boolean }): Promise<{ id?: number }>;
   discard(id: number): Promise<{ discarded?: boolean } | undefined>;
   /** Optional so tests can omit it; production passes the real tabs API. */
   get?: TabCommitApi['get'];
@@ -27,7 +27,11 @@ export function createRestoreCoordinator(
   tabs: RestoreTabsApi,
   /** Optional: restores tab groups when the person allowed it. Without it tabs open ungrouped. */
   tabGroups?: Pick<TabGroups, 'restore'>,
+  /** Whether a single restored link opens behind the current tab. */
+  opensInBackground: () => Promise<boolean> = async () => false,
 ) {
+  /** A tab that was pinned when it was parked comes back pinned. */
+  const pinning = (link: SavedLink) => link.pinnedBeforeParking ? { pinned: true } : {};
   // Receipts are recovery data, not locks. Keep only confirmed opens awaiting persistence.
   const opened = new Map<string, { identity: RestoreIdentity; outcome: RestoreTabOutcome }>();
   // Tabs opened for a link and not yet grouped, kept until the operation that opened them finishes.
@@ -80,14 +84,14 @@ export function createRestoreCoordinator(
   return {
     restoreLink(message: RestoreLinkMessage, selectTarget: () => Promise<number>) {
       return operations.reserve(linkKeys([message.payload.linkId]), async () => {
-        const [windowId, settings] = await Promise.all([selectTarget(), repository.getSettings()]);
+        const [windowId, settings, background] = await Promise.all([selectTarget(), repository.getSettings(), opensInBackground()]);
         return operations.enqueue(`window:${windowId}`, async () => {
           const markAsRestored = (message.payload.behavior ?? settings.defaultRestoreBehavior) === 'restore-and-remove';
           let captured: SavedLink | undefined;
           const result = await executeRestoreLink(message, {
             getLink: async (id) => { const link = await repository.getLink(id); if (link) captured = link; return link; },
             openTab: () => open(captured!, markAsRestored,
-              () => tabs.create({ url: captured!.url, active: true, windowId })).then(() => undefined),
+              () => tabs.create({ url: captured!.url, active: !background, windowId, ...pinning(captured!) })).then(() => undefined),
             markLinkRestored: markRestored,
             markAsRestored,
           });
@@ -96,7 +100,7 @@ export function createRestoreCoordinator(
       });
     },
 
-    async restoreCollection(message: RestoreSessionMessage | RestoreProjectMessage, selectTarget: () => Promise<number>) {
+    async restoreCollection(message: RestoreSessionMessage | RestoreProjectMessage, selectTarget: () => Promise<number>, behavior?: Settings['defaultRestoreBehavior']) {
       // Capture focus now, before reads or another batch's window queue can yield.
       const target = selectTarget();
       void target.catch(() => undefined);
@@ -106,14 +110,14 @@ export function createRestoreCoordinator(
       return operations.reserve(linkKeys(snapshot.map((link) => link.id)), async () => {
         const [windowId, settings] = await Promise.all([target, repository.getSettings()]);
         return operations.enqueue(`window:${windowId}`, async () => {
-          const markAsRestored = settings.defaultRestoreBehavior === 'restore-and-remove';
+          const markAsRestored = (behavior ?? settings.defaultRestoreBehavior) === 'restore-and-remove';
           const mode = message.type === 'RESTORE_PROJECT' ? message.payload.mode : 'normal';
           let nextIndex = (await tabs.query({ windowId })).length;
           const dependencies = {
             getParkedLinks: async () => snapshot,
             getLink: (id: string) => repository.getLink(id),
             openTab: (url: string, link?: SavedLink) => open(link!, markAsRestored, async () => {
-              const tab = await tabs.create({ url, active: false, windowId, index: nextIndex });
+              const tab = await tabs.create({ url, active: false, windowId, index: nextIndex, ...pinning(link!) });
               nextIndex += 1;
               return tab;
             }, mode === 'unloaded'),

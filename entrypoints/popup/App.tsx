@@ -4,6 +4,8 @@ import { buttonClass } from '@/entrypoints/sidepanel/components/ui/styles';
 import { getDomain, isEligibleUrl } from '@/domain/url';
 import { ActiveTabCard } from './components/ActiveTabCard';
 import { ParkCurrentTabForm } from './components/ParkCurrentTabForm';
+import { ParkManyButton } from './components/ParkManyButton';
+import { openManager } from '@/messaging/contracts';
 import { useInterfaceTheme } from '../sidepanel/use-interface-theme';
 
 interface ActiveTab {
@@ -81,6 +83,17 @@ function App() {
     } finally { setOpeningSidebar(false); }
   }
 
+  async function showManager() {
+    setSidebarError(null);
+    try {
+      const response = await openManager('home', windowId);
+      if (!response.success) throw new Error(response.error.message);
+      window.close();
+    } catch (caughtError) {
+      setSidebarError(caughtError instanceof Error ? caughtError.message : 'LinkShelf could not open the Manager.');
+    }
+  }
+
   return (
     <main className="box-border w-[360px] max-w-full bg-slate-50 p-3.5 font-sans text-slate-900">
       <header className="mb-3 flex items-center gap-2.5">
@@ -102,12 +115,18 @@ function App() {
           {activeTab.isEligible && <ParkCurrentTabForm tabId={activeTab.id} />}
         </>
       )}
+      {activeTab && <ParkManyButton tabId={activeTab.id} />}
       {windowId !== undefined && <>
-        <button type="button" className={buttonClass('ghost', 'mt-1.5 w-full')}
-          disabled={openingSidebar} onClick={() => void openSidePanel()}>
-          <Icon name="sidebar" className="size-4" />{openingSidebar ? 'Opening sidebar…' : 'Open sidebar'}
-        </button>
-        {shortcut && activeTab?.isEligible && <p className="mt-2 border-t border-slate-200 pt-2 text-center text-xs text-slate-600">
+        <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-slate-200 pt-2">
+          <button type="button" className={buttonClass('ghost')}
+            disabled={openingSidebar} onClick={() => void openSidePanel()}>
+            <Icon name="sidebar" className="size-4" />{openingSidebar ? 'Opening sidebar…' : 'Open sidebar'}
+          </button>
+          <button type="button" className={buttonClass('ghost')} onClick={() => void showManager()}>
+            <Icon name="manage" className="size-4" />Open Manager
+          </button>
+        </div>
+        {shortcut && activeTab?.isEligible && <p className="mt-1.5 text-center text-xs text-slate-600">
           <kbd className="font-sans font-semibold text-slate-800">{shortcut}</kbd> parks a tab without opening this
         </p>}
         {sidebarError && <p className="mt-1 text-sm text-red-800" role="alert">{sidebarError}</p>}

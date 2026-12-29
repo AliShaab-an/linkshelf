@@ -1,3 +1,4 @@
+import { CopySettings, StartupSettings, ToolbarSettings } from './BehaviorSettings';
 import { InlineConfirmation } from './ui/InlineConfirmation';
 import { buttonClass } from './ui/styles';
 import { SectionHeader } from './ui/SectionHeader';
@@ -31,13 +32,28 @@ import {
   previewImportData,
 } from '@/messaging/contracts';
 
+/** Every command in the manifest, in the order people look for them. */
+const shortcutLabels = [
+  ['park-current-tab', 'Park current tab'],
+  ['toggle-side-panel', 'Open or close LinkShelf'],
+  ['open-search', 'Open Search'],
+  ['open-today', 'Open Today'],
+  ['open-manager', 'Open the Manager'],
+  ['park-window', 'Park all tabs in this window'],
+  ['park-other-tabs', 'Park all tabs except this one'],
+  ['park-left-tabs', 'Park tabs to the left'],
+  ['park-right-tabs', 'Park tabs to the right'],
+  ['park-all-windows', 'Park all tabs in all windows'],
+] as const;
+
 type SettingsGroupInfo = { page: SettingsPage; id: string; title: string; description: string };
 const general: SettingsGroupInfo = { page: 'general', id: 'settings-general', title: 'General', description: 'How LinkShelf parks, restores, reminds, and looks.' };
+const toolbar: SettingsGroupInfo = { page: 'toolbar', id: 'settings-toolbar', title: 'Toolbar and shortcuts', description: 'Choose what one click, a right-click or a key does.' };
 const data: SettingsGroupInfo = { page: 'data', id: 'settings-data', title: 'Your data', description: 'Back up, import and export your library. All of this stays on this computer.' };
 const accountGroup: SettingsGroupInfo = { page: 'account', id: 'settings-account-group', title: 'Account', description: 'Your LinkShelf account, plan and Premium features. Everything else works without an account.' };
 const about: SettingsGroupInfo = { page: 'about', id: 'settings-about', title: 'About', description: 'Privacy, permissions, and how to get help.' };
 /** Account appears only in builds that know the LinkShelf backend address. */
-const groups: readonly SettingsGroupInfo[] = ACCOUNT_API_BASE_URL ? [general, data, accountGroup, about] : [general, data, about];
+const groups: readonly SettingsGroupInfo[] = ACCOUNT_API_BASE_URL ? [general, toolbar, data, accountGroup, about] : [general, toolbar, data, about];
 const availablePage = (page: SettingsPage): SettingsPage => groups.some(group => group.page === page) ? page : 'general';
 
 export function SettingsSection() {
@@ -88,7 +104,7 @@ export function SettingsSection() {
 
   useEffect(() => {
     void browser.commands.getAll().then((commands) => setShortcuts(
-      Object.fromEntries(commands.map((command) => [command.name ?? '', command.shortcut || 'Not assigned'])),
+      Object.fromEntries(commands.map((command) => [command.name ?? '', command.shortcut ?? ''])),
     ));
   }, []);
 
@@ -202,16 +218,23 @@ export function SettingsSection() {
 
       {page === 'general' && <SettingsGroup {...general}>
         <SettingsPreferences preferences={preferences} disabled={isPreviewing || isImporting || importPreview !== null} />
-        <TabGroupsSetting />
         <SidebarSetting />
+        <TabGroupsSetting />
+        <CopySettings />
+        <StartupSettings />
+      </SettingsGroup>}
+
+      {page === 'toolbar' && <SettingsGroup {...toolbar}>
+        <ToolbarSettings />
         <SettingsCard id="settings-shortcuts" title="Keyboard shortcuts">
-          <div className="mt-3 space-y-2">{[
-            ['park-current-tab', 'Park current tab'],
-            ['toggle-side-panel', 'Open or close LinkShelf'],
-            ['open-search', 'Open Search'],
-            ['open-today', 'Open Today'],
-          ].map(([name, label]) => <div key={name} className="flex items-center justify-between gap-3"><span className="text-sm font-semibold">{label}</span><kbd className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold shadow-inner">{shortcuts[name] ?? 'Loading...'}</kbd></div>)}</div>
-          <button type="button" className={buttonClass('secondary', 'mt-4 w-full')} onClick={() => void browser.tabs.create({ url: 'chrome://extensions/shortcuts', active: true })}>Manage keyboard shortcuts</button>
+          <dl className="mt-3 divide-y divide-slate-100">{shortcutLabels.map(([name, label]) => <div key={name} className="flex min-h-10 items-center justify-between gap-3 py-1">
+            <dt className="text-sm font-medium">{label}</dt>
+            <dd className="shrink-0">{shortcuts[name] === undefined ? <span className="text-xs text-slate-600">Loading…</span>
+              : shortcuts[name] ? <kbd className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-sans text-xs font-bold">{shortcuts[name]}</kbd>
+                : <span className="text-xs text-slate-600">Not set</span>}</dd>
+          </div>)}</dl>
+          <button type="button" className={buttonClass('secondary', 'mt-3 w-full')} onClick={() => void browser.tabs.create({ url: 'chrome://extensions/shortcuts', active: true })}>Manage keyboard shortcuts</button>
+          <p className="mt-3 text-xs text-slate-600">In the address bar, type <kbd className="font-sans font-bold text-slate-900">ls</kbd>, press Space, then type words from a saved link to open it from anywhere.</p>
         </SettingsCard>
       </SettingsGroup>}
 
@@ -289,7 +312,7 @@ export function SettingsSection() {
         </SettingsCard>
 
         <SettingsCard id="settings-permissions" title="Why these permissions?">
-          <ul className="mt-2 space-y-2 text-sm text-slate-600"><li><strong>Tabs:</strong> save, close, and restore tabs you choose.</li><li><strong>Bookmarks:</strong> search and create native Chrome bookmarks.</li><li><strong>Alarms and notifications:</strong> deliver reminders.</li><li><strong>Storage:</strong> keep LinkShelf data on this device.</li><li><strong>Tab groups (optional):</strong> only if you turn on Keep tab groups, to remember and recreate groups.</li></ul>
+          <ul className="mt-2 space-y-2 text-sm text-slate-600"><li><strong>Tabs:</strong> save, close, and restore tabs you choose.</li><li><strong>Bookmarks:</strong> search and create native Chrome bookmarks.</li><li><strong>Alarms and notifications:</strong> deliver reminders.</li><li><strong>Storage:</strong> keep LinkShelf data on this device.</li><li><strong>Context menus:</strong> add LinkShelf to the right-click menu.</li><li><strong>Tab groups (optional):</strong> only if you turn on Keep tab groups, to remember and recreate groups.</li></ul>
         </SettingsCard>
 
         <SettingsCard id="settings-feedback" title="Help shape LinkShelf">

@@ -134,6 +134,7 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 export const SettingsPatchSchema = SettingsSchema.pick({
   defaultProjectId: true,
+  includePinnedTabsByDefault: true,
   notificationsEnabled: true,
   defaultRestoreBehavior: true,
   displayDensity: true,

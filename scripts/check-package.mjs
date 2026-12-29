@@ -48,7 +48,7 @@ for (const [name, bytes] of entries) {
 const manifest = JSON.parse(entries.get('manifest.json'));
 assert.equal(manifest.manifest_version, 3);
 assert.equal(manifest.version, pkg.version);
-assert.deepEqual([...manifest.permissions].sort(), ['alarms', 'bookmarks', 'notifications', 'sidePanel', 'storage', 'tabs'].sort());
+assert.deepEqual([...manifest.permissions].sort(), ['alarms', 'bookmarks', 'contextMenus', 'notifications', 'sidePanel', 'storage', 'tabs'].sort());
 assert.ok(!manifest.host_permissions?.length && !manifest.content_scripts?.length && !manifest.externally_connectable);
 for (const name of [manifest.background.service_worker, manifest.action.default_popup, manifest.side_panel.default_path, 'onboarding.html', ...Object.values(manifest.icons)]) {
   assert.ok(entries.has(name.replace(/^\//, '')), `Missing entrypoint/asset: ${name}`);

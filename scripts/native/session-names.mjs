@@ -50,6 +50,7 @@ try {
   checks.push('Saved shows the name as the session heading, expanded and collapsed');
 
   // Rename from Saved.
+  await button('Session actions').click();
   await button('Rename session').click();
   await modal.getByRole('heading', { name: 'Rename session' }).waitFor();
   const input = modal.getByLabel('Session name');
@@ -63,6 +64,7 @@ try {
   checks.push('A session can be renamed from Saved and the heading updates');
 
   // Remove the name: back to the plain heading, and nothing stored.
+  await button('Session actions').click();
   await button('Rename session').click();
   await modal.getByRole('button', { name: 'Remove name', exact: true }).click();
   await modal.waitFor({ state: 'hidden' });

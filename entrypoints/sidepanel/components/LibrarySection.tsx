@@ -1,3 +1,6 @@
+import { addressLine } from '@/domain/behavior';
+import { copyLinks } from '../copy-links';
+import { useBehavior } from '../use-behavior';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { buildLibrary, filterLibrary, moveInLibrary, type LibraryCard, type LibraryLink } from '@/domain/library';
 import { projectFromHash } from '@/domain/manager';
@@ -110,6 +113,16 @@ export function LibrarySection() {
     } catch (caught) {
       setCards(before);
       setStatus(caught instanceof Error ? caught.message : 'LinkShelf could not move that link.');
+    }
+  }
+
+  const { addressDisplay } = useBehavior();
+  async function copy(entries: LibraryLink[]) {
+    setError('');
+    try { setStatus(await copyLinks(entries.map(entry => entry.link))); }
+    catch (caught) {
+      setStatus('');
+      setError(caught instanceof Error ? caught.message : 'LinkShelf could not copy.');
     }
   }
 
@@ -247,6 +260,7 @@ export function LibrarySection() {
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{card.links.length}</span>
                 <Menu label={`${card.project.name} actions`} items={[
                   fullCount > 0 && { label: `Restore all (${fullCount})`, onSelect: () => startMode(card, 'restore'), disabled: busy !== undefined },
+                  fullCount > 0 && { label: `Copy ${plural(fullCount, 'link')}`, onSelect: () => void copy(cardsRef.current?.find(item => item.project.id === card.project.id)?.links ?? card.links) },
                   !card.project.isInbox && { label: 'Rename project', onSelect: () => startMode(card, 'rename') },
                   !card.project.isInbox && { label: 'Delete project', danger: true, onSelect: () => startMode(card, 'delete') },
                 ]} />
@@ -277,10 +291,11 @@ export function LibrarySection() {
                     disabled={busy !== undefined} title={entry.link.url} dir="auto" onClick={() => void open(entry)}>
                     {entry.link.title}
                   </button>
-                  <span className="block truncate text-xs text-slate-600">{entry.link.domain}{entry.sessionName ? ` · ${entry.sessionName}` : ''}</span>
+                  <span className="block truncate text-xs text-slate-600">{[addressLine(entry.link, addressDisplay), entry.sessionName].filter(Boolean).join(' · ')}</span>
                 </div>
                 <Menu label={`Actions for ${entry.link.title}`} items={[
                   { label: 'Open', onSelect: () => void open(entry), disabled: busy !== undefined },
+                  { label: 'Copy link', onSelect: () => void copy([entry]) },
                   cards.length > 1 && { label: 'Move to…', onSelect: () => startMoving(entry.link) },
                   { label: 'Move to the Bin', danger: true, onSelect: () => void remove(entry), disabled: busy !== undefined },
                 ]} />

@@ -11,7 +11,7 @@ export interface WindowTabSnapshot {
   favIconUrl?: string;
 }
 
-function getTabStatus(tab: WindowTabSnapshot): {
+function getTabStatus(tab: WindowTabSnapshot, includePinned: boolean): {
   status: WindowTabStatus;
   reason?: string;
 } {
@@ -22,10 +22,10 @@ function getTabStatus(tab: WindowTabSnapshot): {
     };
   }
 
-  if (tab.pinned) {
+  if (tab.pinned && !includePinned) {
     return {
       status: 'pinned',
-      reason: 'Pinned tabs are excluded by default for safety.',
+      reason: 'Pinned tabs stay open. You can change this in Settings.',
     };
   }
 
@@ -34,6 +34,7 @@ function getTabStatus(tab: WindowTabSnapshot): {
 
 export function classifyWindowTabs(
   tabs: WindowTabSnapshot[],
+  includePinned = false,
 ): WindowTabCandidate[] {
   return tabs
     .filter((tab): tab is WindowTabSnapshot & { id: number } => tab.id !== undefined)
@@ -50,7 +51,7 @@ export function classifyWindowTabs(
         pinned: tab.pinned,
         // Only web addresses, as when the tab is saved; Chrome's own pages use internal ones.
         ...(/^https?:/.test(tab.favIconUrl ?? '') ? { faviconUrl: tab.favIconUrl } : {}),
-        ...getTabStatus(tab),
+        ...getTabStatus(tab, includePinned),
       };
     })
     .sort((first, second) => first.index - second.index);

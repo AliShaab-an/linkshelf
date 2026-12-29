@@ -105,7 +105,7 @@ try {
 
     for (const [width, height] of [[1360, 860], [820, 860]]) {
       await page.setViewportSize({ width, height });
-      for (const section of ['Home', 'Library', 'Review', 'Archive', 'Bin', 'Duplicates', 'Settings', 'Your data']) {
+      for (const section of ['Home', 'Library', 'Review', 'Archive', 'Bin', 'Duplicates', 'Settings', 'Your data', 'Toolbar and shortcuts']) {
         await navigateSidebar(page, section);
         await page.waitForTimeout(350);
         await shot(page, `${theme}-manager-${width}-${section.toLowerCase().replace(' ', '-')}`);

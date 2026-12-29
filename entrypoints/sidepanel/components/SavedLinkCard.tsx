@@ -1,5 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { DisplayDensity, SavedLink } from '@/domain/schemas';
+import { addressLine } from '@/domain/behavior';
+import { copyLinks } from '../copy-links';
+import { useBehavior } from '../use-behavior';
 import { Icon } from './ui/Icon';
 import { buttonClass, iconButton, iconButtonAccent } from './ui/styles';
 
@@ -42,6 +45,19 @@ export function SavedLinkCard({ cardId, link, note = link.note, projectName, isD
   const actionsPanel = useRef<HTMLDivElement>(null);
   const actionsId = useId();
   const row = layout === 'row';
+  const address = addressLine(link, useBehavior().addressDisplay);
+  const [copyStatus, setCopyStatus] = useState('');
+
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = setTimeout(() => setCopyStatus(''), 4000);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
+
+  function copyLink() {
+    void copyLinks([link]).then(setCopyStatus, (error: Error) => setCopyStatus(error.message));
+  }
+
   // Due links offer Snooze as a button of its own, so a menu holding nothing else is left out.
   const snoozeButton = isDue && onRemind;
   const secondaryActions = Boolean(onMove || onEditTags || (onRemind && !snoozeButton) || onArchive || onUnarchive || onRemove || onRestoreAndRemove || (onBookmark && !row));
@@ -83,6 +99,7 @@ export function SavedLinkCard({ cardId, link, note = link.note, projectName, isD
 
   const menuItems = <>
     {onBookmark && !row && <ActionButton onClick={() => action(onBookmark)}>Bookmark in Chrome</ActionButton>}
+    <ActionButton onClick={() => action(copyLink)}>Copy link</ActionButton>
     {onMove && <ActionButton onClick={() => action(onMove)}>Move to project</ActionButton>}
     {onArchive && <ActionButton onClick={() => action(onArchive)}>Archive</ActionButton>}
     {onEditTags && <ActionButton onClick={() => action(onEditTags)}>{link.tags?.length ? 'Edit tags' : 'Add tags'}</ActionButton>}
@@ -113,7 +130,8 @@ export function SavedLinkCard({ cardId, link, note = link.note, projectName, isD
       <LinkFavicon link={link} />
       <div className="min-w-0 flex-1 py-0.5">
         <h3 className="truncate text-left text-sm font-semibold text-slate-900" dir="auto" title={link.title}>{link.title}</h3>
-        <p className="truncate text-xs text-slate-600" title={link.url}>{[link.domain, projectName, dateLine].filter(Boolean).join(' · ')}</p>
+        <p className="truncate text-xs text-slate-600" title={link.url}>{[address, projectName, dateLine].filter(Boolean).join(' · ')}</p>
+        <CopyStatus message={copyStatus} />
         {link.tags && link.tags.length > 0 && <CardTags tags={link.tags} />}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -162,7 +180,8 @@ export function SavedLinkCard({ cardId, link, note = link.note, projectName, isD
         {/* Clicking the title opens the link, as in the Library. The Restore button does the same for keyboards and screen readers. */}
         <h3 className={`${compact ? 'line-clamp-1' : 'line-clamp-2'} wrap-anywhere text-left text-sm font-semibold leading-snug text-slate-900 ${openTitle ? 'cursor-pointer hover:text-blue-700 hover:underline' : ''}`}
           dir="auto" title={link.title} onClick={openTitle}>{link.title}</h3>
-        <p className="mt-0.5 truncate text-xs text-slate-600" title={projectName ? `${link.domain} · ${projectName}` : link.domain}>{link.domain}{projectName ? ` · ${projectName}` : ''}</p>
+        {(address || projectName) && <p className="mt-0.5 truncate text-xs text-slate-600" title={link.url}>{[address, projectName].filter(Boolean).join(' · ')}</p>}
+        <CopyStatus message={copyStatus} />
         {dateLine && <p className={`mt-0.5 text-xs ${isDue ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{dateLine}</p>}
         {!isDue && link.status === 'parked' && link.reminderAt && <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-700"><Icon name="clock" className="size-3.5 shrink-0" />{reminderPassed ? 'Due' : 'Reminder'} {formatLinkDate(link.reminderAt)}</p>}
         {link.tags && link.tags.length > 0 && <CardTags tags={link.tags} />}
@@ -184,6 +203,11 @@ export function SavedLinkCard({ cardId, link, note = link.note, projectName, isD
       {actionsOpen && !isRestoring && menuItems}
     </div>}
   </article>;
+}
+
+/** Always present, so screen readers announce the message when it arrives. */
+function CopyStatus({ message }: { message: string }) {
+  return <p role="status" className={message ? 'text-xs font-semibold text-emerald-800' : 'sr-only'}>{message}</p>;
 }
 
 const VISIBLE_CARD_TAGS = 3;

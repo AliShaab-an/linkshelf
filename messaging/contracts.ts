@@ -1,3 +1,4 @@
+import { QUICK_PARK_SCOPES, type QuickParkScope } from '@/features/parking/quick-park';
 import type { OperationWarnings } from '@/features/operations/secondary-result';
 import type { RawRecoveryExport, StorageStatus } from '@/domain/recovery';
 import type { RecoveryBackupPreview } from '@/storage/repository';
@@ -529,7 +530,8 @@ export type LinkLifecycleResponse = OperationWarnings & (
 
 export interface RestoreSessionMessage {
   type: 'RESTORE_SESSION';
-  payload: { sessionId: string };
+  /** `newWindow` opens the session in a window of its own whatever the setting says. */
+  payload: { sessionId: string; newWindow?: boolean };
 }
 
 export type RestoreMode = 'normal' | 'unloaded';
@@ -1017,7 +1019,8 @@ export function isRestoreSessionMessage(
   return (
     candidate.type === 'RESTORE_SESSION' &&
     typeof candidate.payload?.sessionId === 'string' &&
-    candidate.payload.sessionId.length > 0
+    candidate.payload.sessionId.length > 0 &&
+    (candidate.payload.newWindow === undefined || typeof candidate.payload.newWindow === 'boolean')
   );
 }
 
@@ -1384,10 +1387,11 @@ export async function getTags(): Promise<GetTagsResponse> {
 
 export async function restoreSession(
   sessionId: string,
+  options: { newWindow?: boolean } = {},
 ): Promise<RestoreSessionResponse> {
   const message: RestoreSessionMessage = {
     type: 'RESTORE_SESSION',
-    payload: { sessionId },
+    payload: { sessionId, ...(options.newWindow ? { newWindow: true } : {}) },
   };
   const response = (await browser.runtime.sendMessage(message)) as unknown;
   assertResponse(response);
@@ -1535,6 +1539,22 @@ async function sendRatePromptMessage(action: RatePromptAction): Promise<RateProm
 
 export const getRatePrompt = () => sendRatePromptMessage('get');
 export const answerRatePrompt = (answer: Exclude<RatePromptAction, 'get'>) => sendRatePromptMessage(answer);
+
+/** Parks several tabs at once into the default project, following the person's one-click settings. */
+export interface QuickParkMessage { type: 'QUICK_PARK'; payload: { scope: QuickParkScope; tabId: number } }
+export type QuickParkResponse = { success: true; title: string; message: string } | { success: false; error: { message: string } };
+
+export function isQuickParkMessage(message: unknown): message is QuickParkMessage {
+  const candidate = message as Partial<QuickParkMessage> | null;
+  return typeof candidate === 'object' && candidate !== null && candidate.type === 'QUICK_PARK' &&
+    QUICK_PARK_SCOPES.includes(candidate.payload?.scope as QuickParkScope) && Number.isInteger(candidate.payload?.tabId);
+}
+
+export async function quickPark(scope: QuickParkScope, tabId: number): Promise<QuickParkResponse> {
+  const response = (await browser.runtime.sendMessage({ type: 'QUICK_PARK', payload: { scope, tabId } } satisfies QuickParkMessage)) as unknown;
+  assertResponse(response);
+  return response as QuickParkResponse;
+}
 
 export interface OpenManagerMessage { type: 'OPEN_MANAGER'; payload: { section: ManagerSection; windowId?: number; page?: SettingsPage } }
 export type OpenManagerResponse = { success: true } | { success: false; error: { message: string } };

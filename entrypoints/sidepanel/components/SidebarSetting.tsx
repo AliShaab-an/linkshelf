@@ -68,7 +68,7 @@ export function SidebarSetting() {
     .map(id => ({ value: id, label: startLabels[id] }));
 
   return <section aria-labelledby={`${prefix}-title`} className="mb-4 break-inside-avoid rounded-xl border border-slate-200 bg-white p-4">
-    <h4 id={`${prefix}-title`} className="font-semibold text-slate-900">Sidebar</h4>
+    <h4 id={`${prefix}-title`} className="text-base font-semibold text-slate-900">Sidebar</h4>
     <div className="mt-2 text-sm font-medium">
       <span id={`${prefix}-start`}>Open the sidebar on</span>
       <Dropdown className="mt-1 w-full" value={preferences.startSection} options={startOptions} aria-labelledby={`${prefix}-start`}

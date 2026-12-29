@@ -38,6 +38,8 @@ import { EmptyState, SkeletonCards } from './ui/Feedback';
 import { Disclosure } from './ui/Disclosure';
 import { Icon } from './ui/Icon';
 import { Dropdown } from './ui/Dropdown';
+import { Menu } from './ui/Menu';
+import { copyLinks } from '../copy-links';
 import { SegmentedControl } from './ui/SegmentedControl';
 import {
   collectTagCounts,
@@ -444,14 +446,25 @@ export function ProjectsSection({ savedSession, onPark }: {
     }
   }
 
-  async function handleRestoreSession(sessionId: string) {
+  async function copyShown(links: SavedLink[]) {
+    setError(null);
+    setWarnings([]);
+    setPartialRestore(false);
+    try { setMessage(await copyLinks(links)); }
+    catch (caughtError) {
+      setMessage(null);
+      setError(caughtError instanceof Error ? caughtError.message : 'LinkShelf could not copy these links.');
+    }
+  }
+
+  async function handleRestoreSession(sessionId: string, newWindow = false) {
     setWarnings([]);
     setPartialRestore(false);
     setRestoringSessionId(sessionId);
     setError(null);
     setMessage(null);
     try {
-      const response = await restoreSession(sessionId);
+      const response = await restoreSession(sessionId, { newWindow });
       setWarnings(response.warnings ?? []);
       setMessage(describeCollectionRestore(response));
       if (!response.success) {
@@ -960,18 +973,17 @@ export function ProjectsSection({ savedSession, onPark }: {
                     {!expanded && previewNote && <span className="block truncate text-xs text-slate-600" title={previewNote}>{previewNote}</span>}
                   </span>
                 </button>
-                <button type="button" className={iconButton}
-                  disabled={restoring || managingProject || isLoading || isCreating}
-                  aria-label={group.session.name ? 'Rename session' : 'Name session'} title={group.session.name ? 'Rename session' : 'Name session'}
-                  onClick={() => startRenaming(group.session)}>
-                  <Icon name="edit" className="size-4.5" />
-                </button>
                 <button type="button" className={iconButtonAccent}
                   disabled={restoring || managingProject || isLoading || isCreating}
                   aria-label="Restore session" title="Restore session" aria-describedby="session-restore-scope"
                   onClick={() => void handleRestoreSession(group.session.id)}>
                   <Icon name={restoringSessionId === group.session.id ? 'clock' : 'undo'} className="size-4.5" />
                 </button>
+                <Menu label="Session actions" disabled={restoring || managingProject || isLoading || isCreating} items={[
+                  { label: group.session.name ? 'Rename session' : 'Name session', onSelect: () => startRenaming(group.session) },
+                  { label: group.links.length === 1 ? 'Copy link' : `Copy ${group.links.length} links`, onSelect: () => void copyShown(group.links) },
+                  { label: 'Restore in a new window', onSelect: () => void handleRestoreSession(group.session.id, true) },
+                ]} />
               </div>}
               {!single && expanded && group.session.note && <div className="ps-11.5 pe-3 pb-2">
                 <p className="text-xs font-medium text-slate-700">Session note</p>

@@ -39,6 +39,12 @@ describe('classifyWindowTabs', () => {
     expect(tabs[2].domain).toBe('Restricted page');
   });
 
+  it('lets pinned tabs be chosen when the person allows it', () => {
+    const pinned = { id: 1, title: 'Mail', url: 'https://mail.example.com', index: 0, active: false, pinned: true };
+    expect(classifyWindowTabs([pinned], true)[0]).toMatchObject({ status: 'eligible', pinned: true });
+    expect(classifyWindowTabs([{ ...pinned, url: 'chrome://settings' }], true)[0].status).toBe('restricted');
+  });
+
   it('omits browser records without a tab id', () => {
     expect(
       classifyWindowTabs([
