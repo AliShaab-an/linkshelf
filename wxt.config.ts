@@ -15,7 +15,7 @@ export default defineConfig({
     ...(mode === 'development' ? { key: DEVELOPMENT_KEY } : {}),
     name: 'LinkShelf',
     description: 'Park tabs, organize useful links, and return to them at the right time.',
-    version: '0.6.0',
+    version: '1.0.0',
     // contextMenus adds the right-click menu; Chrome shows no permission warning for it.
     permissions: ['storage', 'alarms', 'notifications', 'tabs', 'bookmarks', 'contextMenus'],
     // Asked for only when the person turns on tab groups in Settings; never needed to install or update.

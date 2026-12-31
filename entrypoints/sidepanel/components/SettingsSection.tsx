@@ -308,6 +308,7 @@ export function SettingsSection() {
       {page === 'about' && <SettingsGroup {...about}>
         <SettingsCard id="settings-privacy" title="Privacy">
           <p className="mt-2 text-sm text-slate-600">LinkShelf stores its own data locally and does not send your links, notes, or bookmarks to a server, unless you sign in and turn on a Premium feature such as cloud backup, sync, or sharing.</p>
+          <a className={buttonClass('quiet', 'mt-2 w-full')} href="https://linkshelf.space/privacy" target="_blank" rel="noreferrer">Read the privacy policy</a>
           <p className="mt-2 text-xs text-slate-500">Version {browser.runtime.getManifest().version}</p>
         </SettingsCard>
 

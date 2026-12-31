@@ -45,8 +45,12 @@ for (const [name, bytes] of entries) {
   assert.deepEqual(bytes, await fs.readFile(path.join(root, name)), `Stale package file: ${name}`);
   if (/\.(js|html|css)$/.test(name)) assert.ok(!/sourceMappingURL=|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|github_pat_[A-Za-z0-9_]+|ghp_[A-Za-z0-9]{30,}/.test(bytes.toString()), `Unexpected source map or credential pattern: ${name}`);
 }
+const scripts = [...entries].filter(([name]) => name.endsWith('.js')).map(([, bytes]) => bytes.toString());
+assert.ok(scripts.some(text => text.includes('https://linkshelf.space')), 'The release must know the live backend, or accounts stay hidden');
+assert.ok(!scripts.some(text => text.includes('linkshelf-backend.test')), 'The release must not use a development backend');
 const manifest = JSON.parse(entries.get('manifest.json'));
 assert.equal(manifest.manifest_version, 3);
+assert.equal(manifest.key, undefined, 'Test copies carry a key; the store package must not');
 assert.equal(manifest.version, pkg.version);
 assert.deepEqual([...manifest.permissions].sort(), ['alarms', 'bookmarks', 'contextMenus', 'notifications', 'sidePanel', 'storage', 'tabs'].sort());
 assert.ok(!manifest.host_permissions?.length && !manifest.content_scripts?.length && !manifest.externally_connectable);
