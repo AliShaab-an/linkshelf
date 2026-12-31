@@ -159,7 +159,7 @@ function App() {
           {section === 'archive' && <ArchiveSection />}
           {section === 'bin' && <TrashPanel />}
           {section === 'duplicates' && <DuplicatesSection />}
-          {section === 'search' && <SearchSection query={query} onQueryChange={setQuery} externalInput={searchInput} />}
+          {section === 'search' && <SearchSection query={query} onQueryChange={setQuery} input={searchInput} />}
           {section === 'settings' && <SettingsSection />}
         </section>
       </div>

@@ -223,8 +223,8 @@ try {
     await page.mouse.move(4, 4);
     await page.mouse.up();
     assert.equal(await dialog.count(), 1);
-    const search = await button('Search').boundingBox();
-    await page.mouse.click(search.x + 3, search.y + 3);
+    const today = await button('Today').boundingBox();
+    await page.mouse.click(today.x + 3, today.y + 3);
     await waitClosed();
     await heading('Saved').waitFor();
     await active(firstMore);
@@ -245,7 +245,7 @@ try {
       const window = await chrome.windows.getCurrent();
       const foreignWindow = window.id + 1_000_000;
       await chrome.storage.session.set({ linkshelfSidePanelIntents: {
-        [window.id]: { section: 'search', focusTarget: 'search-query', requestId: 'synthetic-modal-test' },
+        [window.id]: { section: 'today', requestId: 'synthetic-modal-test' },
         [foreignWindow]: { section: 'today', requestId: 'synthetic-other-window' },
       } });
       document.getElementById('project-selector').focus();
@@ -256,7 +256,7 @@ try {
       return Object.keys(value.linkshelfSidePanelIntents ?? {});
     }), keys => keys.length === 1 && keys[0] === foreignWindow, 'modal consumes only the current window intent');
     assert.deepEqual(remaining, [foreignWindow]);
-    assert.equal(await page.getByRole('searchbox', { name: 'Search saved links' }).count(), 0);
+    assert.equal(await page.getByRole('heading', { name: 'Today', exact: true, level: 2 }).count(), 0);
     assert.equal(await dialog.evaluate(el => el.contains(document.activeElement)), true);
     await page.keyboard.press('Enter');
     await dialog.waitFor();
@@ -277,14 +277,14 @@ try {
       const { id } = await chrome.windows.getCurrent();
       await chrome.storage.session.set({ linkshelfSidePanelIntents: {
         ...linkshelfSidePanelIntents,
-        [id]: { section: 'search', focusTarget: 'search-query', requestId: 'synthetic-modal-test' },
+        [id]: { section: 'today', requestId: 'synthetic-modal-test' },
       } });
     });
     await poll(() => page.evaluate(async () => {
       const { linkshelfSidePanelIntents } = await chrome.storage.session.get('linkshelfSidePanelIntents');
       return Object.keys(linkshelfSidePanelIntents ?? {});
     }), keys => keys.length === 1 && keys[0] === foreignWindow, 'consumed request cannot replay after dismissal');
-    assert.equal(await page.getByRole('searchbox', { name: 'Search saved links' }).count(), 0);
+    assert.equal(await page.getByRole('heading', { name: 'Today', exact: true, level: 2 }).count(), 0);
     const status = page.getByRole('status').filter({ hasText: 'Synthetic secondary warning.' });
     await status.getByText('Synthetic secondary warning.').waitFor();
     await page.getByRole('status').getByText('Link removed from Saved.', { exact: true }).waitFor();

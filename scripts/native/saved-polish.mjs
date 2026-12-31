@@ -7,7 +7,7 @@ const h = await createHarness();
 const { page } = h;
 const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
 const picker = page.getByRole('combobox', { name: 'Project', exact: true });
-const filter = page.getByRole('searchbox', { name: 'Filter this project' });
+const filter = page.getByRole('searchbox', { name: 'Search saved links' });
 const checks = [];
 const active = locator => poll(() => locator.evaluate(el => document.activeElement === el), Boolean, 'expected keyboard focus');
 const checkPickerContrast = () => picker.evaluate(element => {
@@ -29,6 +29,14 @@ const checkPickerContrast = () => picker.evaluate(element => {
   };
   return { border: ratio(style.borderTopColor), text: ratio(style.color) };
 });
+
+// The bar stays in place while links scroll beneath it, so nothing may show through.
+const checkToolbarCovers = async theme => {
+  const bar = await page.locator('.projects-toolbar').evaluate(el => ({ position: getComputedStyle(el).position, color: getComputedStyle(el).backgroundColor }));
+  assert.equal(bar.position, 'sticky');
+  // A colour with any transparency is written as rgba(…) or with a slash.
+  assert.ok(!bar.color.startsWith('rgba') && !bar.color.includes('/'), `the ${theme} Saved bar is solid, not ${bar.color}`);
+};
 
 try {
   const fixture = dataset(100, 'few', h.base);
@@ -158,13 +166,15 @@ try {
   await page.keyboard.press('Escape');
   await page.emulateMedia({ colorScheme: 'dark' });
   await poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme), value => value === 'dark', 'system dark');
+  await checkToolbarCovers('dark');
   const dark = await checkPickerContrast();
   assert.ok(dark.border >= 3 && dark.text >= 4.5, JSON.stringify(dark));
   await page.emulateMedia({ colorScheme: 'light' });
   await poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme), value => value === 'light', 'system light');
+  await checkToolbarCovers('light');
   const light = await checkPickerContrast();
   assert.ok(light.border >= 3 && light.text >= 4.5, JSON.stringify(light));
-  checks.push('Dark, light and system themes persist at 320px and pass picker border and text contrast checks');
+  checks.push('Dark, light and system themes persist at 320px and pass picker border and text contrast checks; links never show through the Saved bar');
   console.log(JSON.stringify({ checks, output: h.output }));
 } finally {
   await h.close();

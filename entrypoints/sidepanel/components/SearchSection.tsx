@@ -29,15 +29,14 @@ import { SavedLinkCard } from './SavedLinkCard';
 import { ListNavigation } from './ui/ListNavigation';
 import { listRange, LIST_PAGE_SIZE } from '../list-range';
 
-export function SearchSection({ focusRequestId, query, onQueryChange, externalInput }: {
-  focusRequestId?: string;
+/** Search results for the box at the top of the page: the Manager's, or the one in the sidebar's Saved tab. */
+export function SearchSection({ query, onQueryChange, input: searchInputRef, elsewhere }: {
   query: string;
   onQueryChange(value: string): void;
-  /** When the page already has a search box (the Manager's top bar), use it instead of drawing another. */
-  externalInput?: RefObject<HTMLInputElement | null>;
+  input: RefObject<HTMLInputElement | null>;
+  /** The project whose parked links the page already lists above, so only everything else is searched here. */
+  elsewhere?: string;
 }) {
-  const ownInput = useRef<HTMLInputElement>(null);
-  const searchInputRef = externalInput ?? ownInput;
   const focusSearchAfterMutation = useRef(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [results, setResults] = useState<LinkSearchResult[]>([]);
@@ -66,10 +65,6 @@ export function SearchSection({ focusRequestId, query, onQueryChange, externalIn
   const [duplicate, setDuplicate] = useState<NativeBookmarkResult | undefined>();
   const [tagCandidate, setTagCandidate] = useState<SavedLink | null>(null);
   const [tagCounts, setTagCounts] = useState<Array<{ tag: string; count: number }>>([]);
-
-  useEffect(() => {
-    if (focusRequestId) searchInputRef.current?.focus();
-  }, [focusRequestId]);
 
   function refreshSearch() {
     requestVersion.current++;
@@ -105,7 +100,7 @@ export function SearchSection({ focusRequestId, query, onQueryChange, externalIn
 
     setIsSearching(true); setError(null);
     const timeoutId = window.setTimeout(() => {
-      void searchLinks(normalizedQuery, {})
+      void searchLinks(normalizedQuery, elsewhere ? { elsewhere } : {})
         .then((response) => {
           if (requestVersion.current !== version) return;
           if (!response.success) throw new Error(response.error.message);
@@ -132,13 +127,14 @@ export function SearchSection({ focusRequestId, query, onQueryChange, externalIn
     }, 150);
 
     return () => { requestVersion.current++; window.clearTimeout(timeoutId); };
-  }, [query, refreshVersion]);
+  }, [query, refreshVersion, elsewhere]);
 
   useEffect(() => {
+    if (elsewhere) return;
     let current = true;
     void getTags().then((response) => { if (current && response.success) setTagCounts(response.tags); }).catch(() => undefined);
     return () => { current = false; };
-  }, [refreshVersion]);
+  }, [refreshVersion, elsewhere]);
 
   function startTagging(link: SavedLink) {
     focusSearchAfterMutation.current = false;
@@ -355,17 +351,16 @@ export function SearchSection({ focusRequestId, query, onQueryChange, externalIn
   return (
     <>
       <OperationFeedback {...(!(removeCandidate || bookmarkCandidate || tagCandidate) ? feedback : {})} />
-      {externalInput ? <SectionHeader title="Search" description="Links you saved, then matching Chrome bookmarks." /> : <h2 tabIndex={-1} className="sr-only">Search</h2>}
-      {!externalInput && <label className="sr-only" htmlFor="link-search">Search saved links</label>}
-      {!externalInput && <input ref={ownInput} id="link-search" type="search" className="saved-project-filter min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" placeholder="Title, site, note, project, or tag" value={query} onChange={(event) => changeQuery(event.target.value)} />}
+      {elsewhere ? <h3 className="mt-6 text-sm font-semibold text-slate-900">Everywhere else</h3>
+        : <SectionHeader title="Search" description="Links you saved, then matching Chrome bookmarks." />}
       {tagCounts.length > 0 && <div className="mt-3"><TagFilterBar tags={tagCounts} selected={parseSearchQuery(query).tags} onToggle={(tag) => changeQuery(toggleTagInQuery(query, tag))} /></div>}
-      <div className="mt-2 text-xs text-slate-600"><span role="status">{isSearching ? 'Searching…' : query.trim() ? `${resultCount} result${resultCount === 1 ? '' : 's'}` : 'Type to search your links and Chrome bookmarks'}</span></div>
+      <div className={`mt-2 text-xs text-slate-600 ${elsewhere && resultCount > 0 ? 'sr-only' : ''}`}><span role="status">{isSearching ? 'Searching…' : elsewhere && resultCount === 0 && !pageError ? 'Nothing else matches.' : query.trim() ? `${resultCount} result${resultCount === 1 ? '' : 's'}` : 'Type to search your links and Chrome bookmarks'}</span></div>
 
       {tagCandidate && <TagLinkDialog link={tagCandidate} suggestions={tagCounts.map(({ tag }) => tag)} returnFocus={dialogReturnFocus} onSaved={finishTagging} onCancel={() => setTagCandidate(null)} />}
       {bookmarkCandidate ? <div className="mt-4"><BookmarkLinkDialog feedback={dialogFeedback} returnFocus={dialogReturnFocus} link={bookmarkCandidate} folders={bookmarkFolders} selectedFolderId={selectedFolderId} duplicate={duplicate} isLoadingFolders={isLoadingFolders} isSaving={dialogPending} onSelectFolder={setSelectedFolderId} onCancel={closeBookmark} onConfirm={() => void confirmBookmark()} onOpenDuplicate={() => duplicate && void handleOpen(duplicate, true)} /></div> : removeCandidate ? <div className="mt-4"><RemoveLinkDialog feedback={dialogFeedback} returnFocus={dialogReturnFocus} link={removeCandidate} isRemoving={dialogPending} onCancel={() => setRemoveCandidate(null)} onConfirm={() => void confirmRemove()} /></div> : null}
-      {!isSearching && query.trim() && !error && !pageError && resultCount === 0 && <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center"><h3 className="font-semibold text-slate-900">No matching links</h3><p className="mt-1 text-sm text-slate-500">Try a title, domain, note, or project name.</p></div>}
+      {!isSearching && query.trim() && !error && !pageError && resultCount === 0 && !elsewhere && <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center"><h3 className="font-semibold text-slate-900">No matching links</h3><p className="mt-1 text-sm text-slate-500">Try a title, domain, note, or project name.</p></div>}
 
-      {results.length > 0 && <h3 ref={savedHeading} tabIndex={-1} className="mt-4 text-sm font-semibold text-slate-900">LinkShelf · {results.length} of {page?.totalResults ?? results.length}</h3>}
+      {results.length > 0 && <h3 ref={savedHeading} tabIndex={-1} className={`${elsewhere ? 'mt-3' : 'mt-4'} text-sm font-semibold text-slate-900`}>{elsewhere ? 'Other projects and Archive' : 'LinkShelf'} · {results.length} of {page?.totalResults ?? results.length}</h3>}
       <ListNavigation label="LinkShelf result pages" range={savedRange} count={results.length} onPage={setSavedPage}>
         {page?.nextResults !== undefined && <button type="button" data-search-more className={buttonClass('secondary')} aria-disabled={isSearching || !!loadingMore} onClick={() => void loadMore('results')}>{loadingMore === 'results' ? 'Loading links…' : 'Load more LinkShelf links'}</button>}
       </ListNavigation>

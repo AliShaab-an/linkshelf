@@ -92,14 +92,14 @@ try {
     for (const width of [320, 380]) {
       await page.setViewportSize({ width, height: 860 });
       await page.reload();
-      for (const section of ['Park', 'Saved', 'Search', 'Today']) {
-        await navigateSidebar(page, section);
+      for (const section of ['Park', 'Saved', 'Saved search', 'Today']) {
+        await navigateSidebar(page, section === 'Saved search' ? 'Saved' : section);
         if (section === 'Saved') await choose(page.getByLabel('Project', { exact: true }), 'thesis').catch(() => undefined);
-        if (section === 'Search') await page.getByLabel('Search saved links').fill('example');
+        if (section === 'Saved search') await page.getByLabel('Search saved links').fill('example');
         if (section === 'Park') await page.getByRole('checkbox').first().check();
         await page.waitForTimeout(350);
-        await shot(page, `${theme}-side-${width}-${section.toLowerCase()}`);
-        if (section === 'Search') await page.getByLabel('Search saved links').fill('');
+        await shot(page, `${theme}-side-${width}-${section.toLowerCase().replace(' ', '-')}`);
+        if (section === 'Saved search') await page.getByLabel('Search saved links').fill('');
       }
     }
 

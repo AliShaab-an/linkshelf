@@ -150,7 +150,7 @@ try {
   await poll(h.raw, value => value.settings.displayDensity === 'comfortable', 'comfortable spacing persisted');
   await choose(page.getByLabel('Saved link spacing'), 'compact');
   await choose(page.getByLabel('Session order'), 'oldest');
-  await page.getByLabel('Filter this project').fill('item 100');
+  await page.getByLabel('Search saved links').fill('item 100');
   await view.click();
   await page.getByRole('button', { name: 'Collapse all', exact: true }).click();
   checks.push('Projects expansion, Show More, Show All, filtering and sorting remain available');

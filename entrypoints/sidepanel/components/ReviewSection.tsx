@@ -24,6 +24,7 @@ import { SavedLinkCard } from './SavedLinkCard';
 import { EmptyState, SkeletonCards } from './ui/Feedback';
 import { Dropdown } from './ui/Dropdown';
 import { buttonClass, listPanel } from './ui/styles';
+import { onLibraryChange } from './useDueReminderCount';
 
 const ALL_PROJECTS = '*';
 const plural = (count: number) => `${count} ${count === 1 ? 'link' : 'links'}`;
@@ -73,8 +74,12 @@ export function ReviewSection() {
   }, [shown]);
 
   useEffect(() => {
-    void Promise.all([getParkedLinks(), getProjects()])
+    let version = 0;
+    const load = () => {
+      const request = ++version;
+      void Promise.all([getParkedLinks(), getProjects()])
       .then(([linksResponse, projectsResponse]) => {
+        if (request !== version) return;
         if (!linksResponse.success) throw new Error(linksResponse.error.message);
         if (!projectsResponse.success) throw new Error(projectsResponse.error.message);
         setLinks([...linksResponse.links].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
@@ -82,6 +87,11 @@ export function ReviewSection() {
       })
       .catch((caughtError) => setError(toMessage(caughtError, 'LinkShelf could not load the review queue.')))
       .finally(() => setIsLoading(false));
+    };
+    load();
+    // Changes from the sidebar, or from another computer through sync, show up while the page is open.
+    const stop = onLibraryChange(load);
+    return () => { version++; stop(); };
   }, []);
 
   function finishTagging(updated: SavedLink) {

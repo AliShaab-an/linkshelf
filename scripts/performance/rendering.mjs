@@ -49,7 +49,7 @@ try {
   for (let attempt = 0; attempt < 3; attempt++) {
     active = { operation: 'search', attempt };
     await open();
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.goto(new URL('/manager.html#search', page.url()).href);
     await start();
     await page.getByRole('searchbox').fill('synthetic');
     await waitCards(50);

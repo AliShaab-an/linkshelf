@@ -22,7 +22,7 @@ export const managerLink = (page, name) => page.getByRole('navigation', { name: 
 
 /**
  * Shows a LinkShelf section in this test page the way it lives in the product:
- * Park, Saved, Search and Today in the sidebar; Home, Review, Archive and Settings on the Manager page.
+ * Park, Saved and Today in the sidebar; Home, Review, Archive, Settings and the full Search on the Manager page.
  */
 export async function navigateSidebar(page, name) {
   // These are pages inside Settings, opened by their address.
@@ -31,6 +31,12 @@ export async function navigateSidebar(page, name) {
     await page.goto(new URL(`/manager.html#settings/${settingsPage}`, page.url()).href);
     await poll(() => page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name, exact: true }).getAttribute('aria-current'),
       value => value === 'page', `${name} shown in Settings`);
+    return;
+  }
+  if (name === 'Search') {
+    // Reached from the Manager's top bar, so it has no link of its own.
+    await page.goto(new URL('/manager.html#search', page.url()).href);
+    await page.getByRole('heading', { name: 'Search', exact: true }).waitFor();
     return;
   }
   const managerSection = managerSections[name];
@@ -93,7 +99,7 @@ export async function poll(read, matches, label, timeout = 15000) {
   throw new Error(`Timed out: ${label}; last value ${JSON.stringify(value)?.slice(0, 240)}`);
 }
 
-export async function createHarness({ pagePath = 'sidepanel.html', prepareBuild } = {}) {
+export async function createHarness({ pagePath = 'sidepanel.html', prepareBuild, build = '.output/chrome-mv3', allowed = [] } = {}) {
   const require = createRequire(import.meta.url);
   let chromium;
   try { ({ chromium } = require(process.env.LINKSHELF_PLAYWRIGHT_MODULE || 'playwright')); }
@@ -113,8 +119,8 @@ export async function createHarness({ pagePath = 'sidepanel.html', prepareBuild 
   }
   const extensionPath = path.join(output, 'built-extension');
   try {
-    await fs.access('.output/chrome-mv3/manifest.json');
-    await fs.cp('.output/chrome-mv3', extensionPath, { recursive: true });
+    await fs.access(`${build}/manifest.json`);
+    await fs.cp(build, extensionPath, { recursive: true });
   } catch {
     await removeProfile();
     throw new Error('Build output is missing or changing. Finish npm run build before starting native tests.');
@@ -135,9 +141,9 @@ export async function createHarness({ pagePath = 'sidepanel.html', prepareBuild 
   h.start = async () => {
     h.context = await chromium.launchPersistentContext(profile, options);
     h.context.setDefaultTimeout(15000);
-    // Only synthetic loopback pages are allowed; record attempted remote assets.
+    // Only synthetic loopback pages (and a local backend, when a test names one) are allowed; record attempted remote assets.
     await h.context.route(/^https?:\/\//, route => {
-      if (route.request().url().startsWith(base + '/')) return route.continue();
+      if ([base, ...allowed].some(origin => route.request().url().startsWith(origin + '/'))) return route.continue();
       h.requests.push(route.request().url());
       return route.abort();
     });

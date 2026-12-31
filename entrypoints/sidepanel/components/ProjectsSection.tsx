@@ -41,6 +41,8 @@ import { Dropdown } from './ui/Dropdown';
 import { Menu } from './ui/Menu';
 import { copyLinks } from '../copy-links';
 import { SegmentedControl } from './ui/SegmentedControl';
+import { SearchSection } from './SearchSection';
+import { onLibraryChange } from './useDueReminderCount';
 import {
   collectTagCounts,
   filterAndSortProjectGroups,
@@ -61,8 +63,13 @@ function sortProjects(projects: Project[]): Project[] {
 
 const inboxActions = { reason: 'Inbox can’t be renamed or deleted.', descriptionId: 'inbox-project-actions-help' };
 
-export function ProjectsSection({ savedSession, onPark }: {
+export function ProjectsSection({ savedSession, query: filter, onQueryChange: setFilter, focusRequestId, onPark }: {
   savedSession?: SavedSessionTarget;
+  /** The search box, kept while the sidebar stays open. It filters this project and searches everything else. */
+  query: string;
+  onQueryChange(value: string): void;
+  /** Changes when a shortcut asks for the search box. */
+  focusRequestId?: string;
   onPark(projectId: string): void;
 }) {
   const target = useRef(savedSession).current;
@@ -80,6 +87,8 @@ export function ProjectsSection({ savedSession, onPark }: {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState(INBOX_PROJECT_ID);
+  const shownProject = useRef(selectedId);
+  shownProject.current = selectedId;
   const [groups, setGroups] = useState<ParkedSessionGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +117,6 @@ export function ProjectsSection({ savedSession, onPark }: {
   const [renameCandidate, setRenameCandidate] = useState<ParkingSession | null>(null);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [moveDestination, setMoveDestination] = useState('');
-  const [filter, setFilter] = useState('');
   const [sessionOrder, setSessionOrder] = useState<SessionOrder>('newest');
   const [groupByDay, setGroupByDay] = useState(true);
   const [density, setDensity] = useState<DisplayDensity>('comfortable');
@@ -192,6 +200,22 @@ export function ProjectsSection({ savedSession, onPark }: {
       style.removeProperty('--saved-toolbar-height');
     };
   }, []);
+
+  // Follow changes made elsewhere: another window, the Manager, or another computer through sync.
+  const refresh = useRef<() => Promise<void>>(async () => undefined);
+  refresh.current = async () => {
+    if (isLoading) return;
+    const [projectsResponse, groupsResponse] = await Promise.all([getProjects(), getParkedSessionGroups(selectedId)]);
+    if (!projectsResponse.success || shownProject.current !== selectedId) return;
+    setProjects(projectsResponse.projects);
+    if (!projectsResponse.projects.some(project => project.id === selectedId)) await selectProject(INBOX_PROJECT_ID);
+    else if (groupsResponse.success) setGroups(groupsResponse.groups);
+  };
+  useEffect(() => onLibraryChange(() => void refresh.current().catch(() => undefined)), []);
+
+  useEffect(() => {
+    if (focusRequestId) projectFilter.current?.focus();
+  }, [focusRequestId]);
 
   useEffect(() => {
     function focusFilter(event: globalThis.KeyboardEvent) {
@@ -720,7 +744,7 @@ export function ProjectsSection({ savedSession, onPark }: {
     <>
       <OperationFeedback {...(!(removeCandidate || moveCandidate) ? feedback : {})} />
       <h2 ref={sectionHeading} tabIndex={-1} className="sr-only">Saved</h2>
-      <div ref={toolbar} className={`projects-toolbar relative z-20 mb-2 grid grid-cols-1 gap-1.5 ${isAddingProject || isConfirmingRestoreProject || isRenaming || isConfirmingDelete ? '' : 'projects-toolbar-sticky'}`}>
+      <div ref={toolbar} className={`projects-toolbar relative z-20 mb-2 grid grid-cols-1 gap-1.5 ${isAddingProject || isConfirmingRestoreProject || isRenaming || isConfirmingDelete ? '' : 'projects-toolbar-sticky bg-slate-50'}`}>
         <div className="relative flex items-center gap-1">
           <label className="sr-only" htmlFor="project-selector">Project</label>
           <Dropdown ref={projectSelector} id="project-selector" className="w-0 flex-1"
@@ -785,10 +809,10 @@ export function ProjectsSection({ savedSession, onPark }: {
         </InlineConfirmation>}
 
         <div className="relative flex items-center gap-2">
-          <label className="sr-only" htmlFor="project-filter">Filter this project</label>
-          <input ref={projectFilter} id="project-filter" type="search" aria-keyshortcuts="/" title="Press / to focus the project filter"
+          <label className="sr-only" htmlFor="project-filter">Search saved links</label>
+          <input ref={projectFilter} id="project-filter" type="search" aria-keyshortcuts="/" title="Search this project first, then everything else. Press / to jump here."
             className="saved-project-filter min-h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
-            placeholder="Filter this project" value={filter} onChange={(event) => changeFilter(event.target.value)} />
+            placeholder="Search saved links" value={filter} onChange={(event) => changeFilter(event.target.value)} />
           <Disclosure label="View options" panelWidth="w-64" triggerContent={<>View <Icon name="chevron" className="size-4" /></>}>
             {close => <>
               <div className="grid gap-1 px-1 py-1 text-xs font-semibold text-slate-700">
@@ -928,8 +952,8 @@ export function ProjectsSection({ savedSession, onPark }: {
         <p>Park a tab to get started.</p>
         <button type="button" className={buttonClass('primary', 'mt-2')} onClick={() => onPark(selectedProject.id)}>Park tabs</button>
       </EmptyState>}
-      {!isLoading && !error && groups.length > 0 && visibleGroups.length === 0 && <EmptyState icon="search" title="No matching tabs">
-        <button type="button" className={buttonClass('quiet', 'whitespace-nowrap')} onClick={() => { changeFilter(''); setTagFilter(null); projectFilter.current?.focus(); }}>Clear filter</button>
+      {!isLoading && !error && groups.length > 0 && visibleGroups.length === 0 && <EmptyState icon="search" title="No matches in this project">
+        <button type="button" className={buttonClass('quiet', 'whitespace-nowrap')} onClick={() => { changeFilter(''); setTagFilter(null); projectFilter.current?.focus(); }}>Clear search</button>
       </EmptyState>}
       {visibleGroups.length > 0 && <>
         <h3 className="sr-only">Sessions</h3>
@@ -1019,6 +1043,7 @@ export function ProjectsSection({ savedSession, onPark }: {
           })}
         </div>)}
       </div>
+      {!isLoading && filter.trim() && <SearchSection query={filter} onQueryChange={changeFilter} input={projectFilter} elsewhere={selectedId} />}
       {undo && <aside className="sticky bottom-2 z-30 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-white p-2.5 shadow-lg">
         <p role="status" className="min-w-32 flex-1 text-sm text-slate-800">{undo.status === 'restored' ? 'Tab opened. Undo returns the link to Saved.' : 'Link removed from Saved.'}</p>
         <button type="button" className={buttonClass('quiet', 'whitespace-nowrap')} disabled={isUndoing || restoring || !!lifecycleWorkingId}

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
   SidePanelSectionSchema,
-  SidebarStartSchema,
-  HideableSidebarSectionSchema,
+  StoredSidebarStartSchema,
+  StoredHiddenSectionsSchema,
   DEFAULT_SIDEBAR_PREFERENCES,
   SidePanelNavigationIntentSchema,
   SIDE_PANEL_INTENTS_KEY,
@@ -18,8 +18,8 @@ export const UiStateSchema = z.strictObject({
   sessionOrder: z.enum(['newest', 'oldest', 'title']),
   groupSessionsByDay: z.boolean().default(true),
   expandedSessionIds: z.array(z.string().min(1)),
-  startSection: SidebarStartSchema.default(DEFAULT_SIDEBAR_PREFERENCES.startSection),
-  hiddenSections: z.array(HideableSidebarSectionSchema).default(DEFAULT_SIDEBAR_PREFERENCES.hiddenSections),
+  startSection: StoredSidebarStartSchema.default(DEFAULT_SIDEBAR_PREFERENCES.startSection),
+  hiddenSections: StoredHiddenSectionsSchema.default(DEFAULT_SIDEBAR_PREFERENCES.hiddenSections),
 });
 
 export type UiState = z.infer<typeof UiStateSchema>;

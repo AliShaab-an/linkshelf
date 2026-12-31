@@ -27,12 +27,17 @@ export const SIDE_PANEL_INTENTS_LOCK = 'linkshelf:side-panel-intents';
 
 
 /** Sidebar tabs a person may hide. Saved is always shown so the sidebar never ends up empty. */
-export const HideableSidebarSectionSchema = z.enum(['park', 'search', 'today']);
+export const HideableSidebarSectionSchema = z.enum(['park', 'today']);
 export type HideableSidebarSection = z.infer<typeof HideableSidebarSectionSchema>;
 
 /** Where the sidebar opens: where it was left, or one fixed tab. */
-export const SidebarStartSchema = z.enum(['last', 'projects', 'park', 'search', 'today']);
+export const SidebarStartSchema = z.enum(['last', 'projects', 'park', 'today']);
 export type SidebarStart = z.infer<typeof SidebarStartSchema>;
+
+/** Until 1.0 Search was a tab of its own; it is now the search box in Saved. Older saved choices still name it. */
+export const StoredSidebarStartSchema = z.preprocess(value => value === 'search' ? 'projects' : value, SidebarStartSchema);
+export const StoredHiddenSectionsSchema = z.preprocess(
+  value => Array.isArray(value) ? value.filter(section => section !== 'search') : value, z.array(HideableSidebarSectionSchema));
 
 export interface SidebarPreferences {
   startSection: SidebarStart;

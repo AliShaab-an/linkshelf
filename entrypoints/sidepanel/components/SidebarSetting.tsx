@@ -8,12 +8,11 @@ import { Dropdown } from './ui/Dropdown';
 
 const tabs: { id: HideableSidebarSection; label: string }[] = [
   { id: 'park', label: 'Park' },
-  { id: 'search', label: 'Search' },
   { id: 'today', label: 'Today' },
 ];
 
 const startLabels: Record<SidebarStart, string> = {
-  last: 'Where I left off', projects: 'Saved', park: 'Park', search: 'Search', today: 'Today',
+  last: 'Where I left off', projects: 'Saved', park: 'Park', today: 'Today',
 };
 
 const pick = (state: SidebarPreferences): SidebarPreferences => ({ startSection: state.startSection, hiddenSections: state.hiddenSections });
@@ -63,7 +62,7 @@ export function SidebarSetting() {
   const prefix = useId();
   if (!preferences) return null;
   const hidden = preferences.hiddenSections;
-  const startOptions = (['last', 'projects', 'park', 'search', 'today'] as const)
+  const startOptions = (['last', 'projects', 'park', 'today'] as const)
     .filter(id => !(hidden as string[]).includes(id))
     .map(id => ({ value: id, label: startLabels[id] }));
 

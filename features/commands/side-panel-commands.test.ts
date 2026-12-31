@@ -34,7 +34,7 @@ describe('side-panel commands', () => {
     const searchDeps = dependencies(false);
     await executeSidePanelCommand(PANEL_COMMANDS.search, 3, searchDeps);
     expect(searchDeps.setIntent).toHaveBeenCalledWith(3, {
-      section: 'search',
+      section: 'projects',
       focusTarget: 'search-query',
       requestId: 'request-1',
     });

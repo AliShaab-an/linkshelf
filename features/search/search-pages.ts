@@ -39,9 +39,14 @@ export function createSearchPages(find: (query: string) => Promise<Matches>, now
     for (const [cursor, snapshot] of snapshots) {
       if (snapshot.expiresAt <= time) snapshots.delete(cursor);
     }
-    if (Object.keys(request).length === 0) {
+    const { elsewhere, ...rest } = request as Record<string, unknown>;
+    if (Object.keys(rest).length === 0) {
+      if (elsewhere !== undefined && (typeof elsewhere !== 'string' || !elsewhere)) return invalid();
       const started = generation;
-      const matches = await find(key);
+      const found = await find(key);
+      // Saved already lists the open project's parked links itself.
+      const matches = elsewhere === undefined ? found
+        : { ...found, results: found.results.filter(({ link }) => link.projectId !== elsewhere || link.status !== 'parked') };
       if (started !== generation) return expired();
       const cursor = crypto.randomUUID();
       if (matches.results.length > PAGE_SIZE || matches.bookmarks.length > PAGE_SIZE) {
