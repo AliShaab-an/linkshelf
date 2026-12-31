@@ -59,15 +59,17 @@ export function SyncPanel({ cloudVersion = 0 }: { cloudVersion?: number }) {
   if (!view || view.status !== 'ready') return null;
   const busy = pending !== null;
 
+  const paused = view.enabled && !view.entitled;
   const problem = view.enabled && view.lastRun && view.lastRun.outcome !== 'synced' && view.lastRun.outcome !== 'paused' ? view.lastRun.message : undefined;
   const summary = !view.enabled
     ? view.notice ?? (view.entitled ? 'Off on this computer' : 'Keep your library the same on every computer')
+    : paused ? 'Paused: your plan no longer includes sync'
     : view.running ? 'Syncing now…'
       : problem ? problem
         : !view.unlocked ? 'Enter your passphrase in Cloud protection'
           : view.lastSyncedAt ? `Synced ${relativeTime(view.lastSyncedAt)}${view.pending ? ` · ${view.pending} waiting` : ''}` : 'Not synced yet';
-  const badge = !view.entitled && !view.enabled ? 'Premium' : view.enabled ? 'On' : 'Off';
-  const tone = !view.entitled && !view.enabled ? 'premium' as const : problem || (view.notice && !view.enabled) ? 'attention' as const : view.enabled ? 'on' as const : 'off' as const;
+  const badge = !view.entitled && !view.enabled ? 'Premium' : paused ? 'Paused' : view.enabled ? 'On' : 'Off';
+  const tone = !view.entitled && !view.enabled ? 'premium' as const : paused ? 'off' as const : problem || (view.notice && !view.enabled) ? 'attention' as const : view.enabled ? 'on' as const : 'off' as const;
 
   return <FeatureRow id="sync" title="Sync" summary={summary} badge={badge} tone={tone} attention={!!view.notice && !view.enabled}>
     <OperationFeedback pending={pending ?? undefined} message={message} error={error} />

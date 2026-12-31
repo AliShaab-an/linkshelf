@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dataKeyId, fromBase64, type KeyBundle } from '@/domain/cloud-crypto';
 import type { StorageAdapter } from './storage-adapter';
 
 /**
@@ -11,8 +12,9 @@ export const CloudBackupLocalStateSchema = z.strictObject({
   version: z.literal(1),
   /** Daily automatic cloud backup; off by default. */
   autoEnabled: z.boolean(),
-  /** Private mode: the unwrapped data key (base64) and the account it belongs to. */
+  /** Private mode: the unwrapped data key (base64), which key it is, and the account it belongs to. */
   dataKey: z.string().optional(),
+  dataKeyId: z.string().optional(),
   dataKeyAccount: z.number().int().optional(),
   lastRun: z.strictObject({
     at: z.iso.datetime(),
@@ -23,6 +25,15 @@ export const CloudBackupLocalStateSchema = z.strictObject({
 export type CloudBackupLocalState = z.infer<typeof CloudBackupLocalStateSchema>;
 
 const INITIAL: CloudBackupLocalState = { version: 1, autoEnabled: false };
+
+/**
+ * The Private data key held here, if it is the one the account uses now. Protection can be changed on
+ * another computer; data written with an outdated key could never be opened again.
+ */
+export function currentDataKey(local: CloudBackupLocalState, accountId: number, bundle: KeyBundle | null): Uint8Array<ArrayBuffer> | null {
+  return local.dataKey && local.dataKeyAccount === accountId && bundle && local.dataKeyId === dataKeyId(bundle)
+    ? fromBase64(local.dataKey) : null;
+}
 
 /** Serialized reads and writes; a damaged record means "off, locked", never an error. */
 export class CloudBackupStore {

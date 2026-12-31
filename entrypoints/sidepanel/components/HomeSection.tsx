@@ -117,7 +117,7 @@ export function HomeSection() {
             : <div className="mt-3"><EmptyState title="All caught up">Park some tabs from the sidebar and they will show up here.</EmptyState></div>}
         </Panel>
 
-        <div className="grid gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
           <Panel id="home-recent" title="Recently parked">
             {sessions.length
               ? <ul className="mt-1 divide-y divide-slate-100">

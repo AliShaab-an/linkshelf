@@ -16,6 +16,7 @@ import { Icon } from './ui/Icon';
 import { Menu } from './ui/Menu';
 import { SectionHeader } from './ui/SectionHeader';
 import { buttonClass } from './ui/styles';
+import { onLibraryChange } from './useDueReminderCount';
 
 /** Links shown on a card before "Show more", so a large project does not push the others off the page. */
 const CARD_LINK_LIMIT = 8;
@@ -62,8 +63,10 @@ export function LibrarySection() {
   useEffect(() => {
     void load();
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    // Changes from the sidebar, or from another computer through sync, show up while the page is open.
+    const stop = onLibraryChange(refresh);
     document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
+    return () => { stop(); document.removeEventListener('visibilitychange', refresh); };
   }, [load]);
 
   // Opened from Home for one project: bring its card into view and mark it.

@@ -8,13 +8,12 @@ interface Destination {
   icon: IconName;
 }
 
-/** The daily sections. Review, Archive and Settings live on the Manager page. */
-export const SIDEBAR_SECTIONS = ['park', 'projects', 'search', 'today'] as const satisfies readonly SidePanelSection[];
+/** The daily sections. Search is the box in Saved; Review, Archive and Settings live on the Manager page. */
+export const SIDEBAR_SECTIONS = ['park', 'projects', 'today'] as const satisfies readonly SidePanelSection[];
 
 const destinations: Destination[] = [
   { id: 'park', label: 'Park', icon: 'park' },
   { id: 'projects', label: 'Saved', icon: 'folder' },
-  { id: 'search', label: 'Search', icon: 'search' },
   { id: 'today', label: 'Today', icon: 'today' },
 ];
 

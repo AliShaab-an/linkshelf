@@ -1,3 +1,4 @@
+import { parseSearchQuery } from '@/domain/tags';
 import type { ParkedSessionGroup } from '@/messaging/contracts';
 
 export type SessionOrder = 'newest' | 'oldest' | 'title';
@@ -9,9 +10,11 @@ export function filterAndSortProjectGroups(
   order: SessionOrder,
   tag?: string,
 ): ParkedSessionGroup[] {
-  const tokens = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  // The same words and tag: filters as the search across all projects.
+  const { terms: tokens, tags } = parseSearchQuery(query);
+  const wanted = tag ? [...tags, tag] : tags;
   const filtered = groups.map((group) => {
-    if (tokens.length === 0 && !tag) return group;
+    if (tokens.length === 0 && wanted.length === 0) return group;
     const sessionText = [group.session.name, group.session.note].filter(Boolean).join(' ').toLocaleLowerCase();
     const sessionMatches = tokens.every((token) => sessionText.includes(token));
     const links = (sessionMatches ? group.links : group.links.filter((link) => {
@@ -19,7 +22,7 @@ export function filterAndSortProjectGroups(
         .join('\n')
         .toLocaleLowerCase();
       return tokens.every((token) => searchable.includes(token));
-    })).filter((link) => !tag || link.tags?.includes(tag));
+    })).filter((link) => wanted.every((name) => link.tags?.includes(name)));
     return { ...group, links };
   }).filter((group) => group.links.length > 0);
 

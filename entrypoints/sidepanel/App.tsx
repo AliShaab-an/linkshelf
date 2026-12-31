@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { DEFAULT_SIDEBAR_PREFERENCES, SIDE_PANEL_INTENTS_KEY, sidebarOpeningSection, type SidebarPreferences, type SidePanelSection } from '@/domain/side-panel';
 import { ParkTabsSection } from './components/ParkTabsSection';
 import { ProjectsSection } from './components/ProjectsSection';
-import { SearchSection } from './components/SearchSection';
 import { SIDEBAR_SECTIONS, SidePanelNavigation } from './components/SidePanelNavigation';
 import { openManager } from '@/messaging/contracts';
 import { TodaySection } from './components/TodaySection';
@@ -46,7 +45,7 @@ function App() {
       consume: (id, isMounted) => currentWindowId === undefined
         ? Promise.resolve(false) : consumeWindowIntent(currentWindowId, id, isMounted),
       blocked: hasActiveModal,
-      apply: intent => navigate(intent.section, intent.focusTarget === 'search-query' ? intent.requestId : undefined),
+      apply: intent => navigate(sidebarSection(intent.section), intent.focusTarget === 'search-query' ? intent.requestId : undefined),
     });
     intents.current = consumer;
 
@@ -110,7 +109,7 @@ function App() {
   function changeSection(section: SidePanelSection) {
     if (hasActiveModal()) return;
     intents.current?.supersede();
-    navigate(section, section === 'search' ? crypto.randomUUID() : undefined);
+    navigate(section);
   }
 
   const observeShell = useCallback((shell: HTMLDivElement | null) => {
@@ -148,11 +147,10 @@ function App() {
               navigate('projects', undefined, target);
             }} />}
             {activeSection === 'today' && <TodaySection />}
-            {activeSection === 'projects' && <ProjectsSection savedSession={savedSession} onPark={projectId => {
+            {activeSection === 'projects' && <ProjectsSection savedSession={savedSession} query={searchQuery} onQueryChange={setSearchQuery} focusRequestId={searchFocusRequestId} onPark={projectId => {
               intents.current?.supersede();
               navigate('park', undefined, undefined, projectId);
             }} />}
-            {activeSection === 'search' && <SearchSection query={searchQuery} onQueryChange={setSearchQuery} focusRequestId={searchFocusRequestId} />}
           </section>
         </> : <p role="status" className="p-4 text-sm text-slate-600">Loading workspace…</p>}
       </StorageRecoveryGate>
@@ -160,7 +158,7 @@ function App() {
   );
 }
 
-/** Review, Archive and Settings moved to the Manager page; a sidebar last left on one opens Saved. */
+/** Review, Archive and Settings moved to the Manager page and Search into Saved; a sidebar last left on one opens Saved. */
 function sidebarSection(section: SidePanelSection): SidePanelSection {
   return (SIDEBAR_SECTIONS as readonly SidePanelSection[]).includes(section) ? section : 'projects';
 }

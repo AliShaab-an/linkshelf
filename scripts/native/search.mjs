@@ -28,7 +28,7 @@ try {
       start: entry.startTime, duration: entry.duration,
     })))).observe({ type: 'longtask', buffered: true });
     document.addEventListener('input', event => {
-      if (event.target.id === 'link-search') { state.start = performance.now(); state.first = undefined; state.reply = undefined; }
+      if (event.target.id === 'manager-search') { state.start = performance.now(); state.first = undefined; state.reply = undefined; }
     }, true);
     new MutationObserver(() => {
       if (state.start && state.first === undefined && document.querySelector('article')) state.first = performance.now();
@@ -48,8 +48,7 @@ try {
       return result;
     };
   });
-  await ui.goto(h.page.url());
-  await ui.getByRole('button', { name: 'Search', exact: true }).click();
+  await ui.goto(new URL('/manager.html#search', h.page.url()).href);
   const input = ui.getByRole('searchbox', { name: 'Search saved links' });
   const cards = ui.locator('article');
   async function query(text, expected, total = expected) {
@@ -121,7 +120,7 @@ try {
     await jump.press('Enter');
     await savedNav.getByText(/Showing 1–25/).waitFor();
     assert.deepEqual((await cards.locator('h3').allTextContents()).slice(0, 25), expectedSaved.slice(0, 25));
-    report.checks.push('Actual sidebar reaches every result in both categories in legacy order');
+    report.checks.push('The Manager search page reaches every result in both categories in legacy order');
 
     await query('synthetic', 50, expectedSaved.length + expectedBookmarks.length);
     const first = await rpc('synthetic', {});
@@ -132,7 +131,7 @@ try {
     await moreLinks.click();
     if (!await secondPage.waitFor({ timeout: 3000 }).then(() => true, () => false)) await moreLinks.click();
     await secondPage.waitFor();
-    report.checks.push('Worker restart expires cursor and sidebar restarts the query');
+    report.checks.push('Worker restart expires cursor and the page restarts the query');
 
     await ui.evaluate(() => { globalThis.searchProbe.hold = message => message.payload.page?.offset === 50; });
     await moreLinks.click();

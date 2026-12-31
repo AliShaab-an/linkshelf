@@ -48,7 +48,8 @@ try {
   checks.push('Park all tabs except this one, and Undo');
 
   // Left and right follow the tab's place; the toolbar click parks only the tabs selected in the tab bar.
-  const urlOf = async label => (await page.evaluate(async label => (await chrome.tabs.query({})).find(tab => tab.url?.endsWith(`/${label}`)), label));
+  // A tab that Undo just reopened has no address until it starts loading, so wait for it.
+  const urlOf = label => poll(() => page.evaluate(async label => (await chrome.tabs.query({})).find(tab => tab.url?.endsWith(`/${label}`)), label), Boolean, `the ${label} tab is open`);
   await worker().evaluate(async ids => { for (const [index, id] of ids.entries()) await chrome.tabs.move(id, { index: index + 1 }); },
     [(await urlOf('quick-one')).id, (await urlOf('quick-two')).id, (await urlOf('quick-three')).id]);
   await menu('page-park-right', await urlOf('quick-two'));

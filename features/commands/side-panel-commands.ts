@@ -32,7 +32,7 @@ export async function executeSidePanelCommand(
 
   const intent = command === PANEL_COMMANDS.search
     ? {
-        section: 'search' as const,
+        section: 'projects' as const,
         focusTarget: 'search-query' as const,
         requestId: dependencies.createRequestId(),
       }

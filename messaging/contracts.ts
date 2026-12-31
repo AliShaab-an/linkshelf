@@ -121,7 +121,10 @@ export interface SearchLinksMessage {
   payload: { query: string; page?: SearchPageRequest };
 }
 
-export type SearchPageRequest = Record<string, never> | {
+export type SearchPageRequest = {
+  /** First page only: leave out this project's parked links, which Saved shows by itself. */
+  elsewhere?: string;
+} | {
   cursor: string;
   category: 'results' | 'bookmarks';
   offset: number;

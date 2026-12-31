@@ -9,7 +9,7 @@ const h = await createHarness();
 const page = h.page;
 const nav = surface => surface.getByRole('navigation', { name: 'LinkShelf sections' });
 const destination = (surface, name) => nav(surface).getByRole('button', { name, exact: true });
-const sections = ['Park', 'Saved', 'Search', 'Today'];
+const sections = ['Park', 'Saved', 'Today'];
 const navLabels = [...sections, 'Manage'];
 const managerTabs = () => h.context.pages().filter(surface => new URL(surface.url()).pathname === '/manager.html');
 const active = target => poll(() => target.evaluate(el => document.activeElement === el), Boolean, 'expected focus');
@@ -17,7 +17,7 @@ const state = () => page.evaluate(async () => (await chrome.storage.local.get('l
 const windowId = surface => surface.evaluate(async () => (await chrome.windows.getCurrent()).id);
 const intents = () => page.evaluate(async () => (await chrome.storage.session.get('linkshelfSidePanelIntents')).linkshelfSidePanelIntents);
 const publish = entries => page.evaluate(entries => chrome.storage.session.set({ linkshelfSidePanelIntents: entries }), entries);
-const search = id => ({ section: 'search', focusTarget: 'search-query', requestId: id });
+const search = id => ({ section: 'projects', focusTarget: 'search-query', requestId: id });
 const today = id => ({ section: 'today', requestId: id });
 const checks = [], layouts = [];
 
@@ -48,7 +48,7 @@ async function layout(label) {
 }
 
 try {
-  await check('Four daily destinations and Manage fit one row through 200% Chrome zoom', async () => {
+  await check('Three daily destinations and Manage fit one row through 200% Chrome zoom', async () => {
     await destination(page, 'Saved').waitFor();
     assert.equal(await destination(page, 'Saved').getAttribute('aria-current'), 'page');
     for (const width of [320, 400, 600, 800]) {
@@ -78,7 +78,7 @@ try {
     assert.equal(await todayButton.getAttribute('aria-current'), 'page');
     await active(todayButton);
     await page.keyboard.press('Shift+Tab');
-    await active(destination(page, 'Search'));
+    await active(destination(page, 'Saved'));
     for (const name of sections) {
       await navigateSidebar(page, name);
       assert.equal(await destination(page, name).getAttribute('aria-current'), 'page');
@@ -112,9 +112,9 @@ try {
     await poll(() => new URL(manager.url()).hash, hash => hash === '#settings', 'Manager tab moved to Settings');
     await manager.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
     assert.equal(managerTabs().length, 1);
-    // Settings has four pages, General, Toolbar and shortcuts, Your data and About, each with its own address.
+    // Settings has five pages, each with its own address.
     const settingsNav = manager.getByRole('navigation', { name: 'Settings groups' });
-    assert.deepEqual(await settingsNav.getByRole('link').allTextContents(), ['General', 'Toolbar and shortcuts', 'Your data', 'About']);
+    assert.deepEqual(await settingsNav.getByRole('link').allTextContents(), ['General', 'Toolbar and shortcuts', 'Your data', 'Account', 'About']);
     assert.equal(await settingsNav.getByRole('link', { name: 'General' }).getAttribute('aria-current'), 'page');
     assert.equal(await manager.getByRole('region', { name: 'Why these permissions?' }).count(), 0, 'only the open page is shown');
     await settingsNav.getByRole('link', { name: 'About' }).click();
@@ -168,23 +168,20 @@ try {
     await panel.waitFor({ state: 'hidden' });
   });
 
-  await check('Search keeps query only in the open sidebar and refreshes records on return', async () => {
-    await navigateSidebar(page, 'Search');
+  await check('The search in Saved keeps its query only in the open sidebar and refreshes records on return', async () => {
+    await navigateSidebar(page, 'Saved');
     const input = page.getByRole('searchbox', { name: 'Search saved links' });
-    await active(input);
     await input.fill('Navigation probe');
     await page.getByRole('heading', { name: 'Navigation probe original' }).waitFor();
-    await navigateSidebar(page, 'Projects');
+    await navigateSidebar(page, 'Today');
     assert.equal(await input.count(), 0);
     const changed = structuredClone(data);
     changed.links[0].title = 'Navigation probe updated';
     await h.seed(changed);
-    await navigateSidebar(page, 'Search');
-    await active(input);
+    await navigateSidebar(page, 'Saved');
     assert.equal(await input.inputValue(), 'Navigation probe');
     await page.getByRole('heading', { name: 'Navigation probe updated' }).waitFor();
     assert.equal(JSON.stringify(await state()).includes('Navigation probe'), false);
-    await poll(state, value => value?.lastSection === 'search', 'persisted Search destination');
     await page.reload();
     await input.waitFor();
     assert.equal(await input.inputValue(), '');
@@ -210,6 +207,12 @@ try {
     await set({ lastSection: 'projects', selectedProjectId: 'missing-project', sessionOrder: 'oldest', expandedSessionIds: [] });
     await page.reload();
     await poll(() => chosenValue(project), value => value === 'inbox', 'removed project falls back to Inbox');
+    // Saved by a version that still had a Search tab: it opens Saved and keeps every other choice.
+    await set({ lastSection: 'search', selectedProjectId: 'restore-probe', sessionOrder: 'oldest', expandedSessionIds: [], startSection: 'search', hiddenSections: ['search', 'park'] });
+    await page.reload();
+    await poll(() => chosenValue(project), value => value === 'restore-probe', 'older sidebar choices kept');
+    assert.equal(await destination(page, 'Saved').getAttribute('aria-current'), 'page');
+    assert.equal(await destination(page, 'Park').count(), 0);
     await set({ lastSection: 'saved' });
     await page.reload();
     await destination(page, 'Saved').waitFor();
@@ -233,10 +236,10 @@ try {
     await destination(page, 'Today').focus();
     await publish({ [first]: search('repeat') });
     await active(page.getByRole('searchbox', { name: 'Search saved links' }));
-    await navigateSidebar(page, 'Projects');
+    await navigateSidebar(page, 'Today');
     await publish({ [first]: search('one') });
     await poll(intents, value => Object.keys(value ?? {}).length === 0, 'duplicate consumed');
-    assert.equal(await destination(page, 'Saved').getAttribute('aria-current'), 'page');
+    assert.equal(await destination(page, 'Today').getAttribute('aria-current'), 'page');
     assert.equal(await destination(other, 'Today').getAttribute('aria-current'), 'page');
     await other.close();
     await page.bringToFront();
@@ -311,7 +314,7 @@ try {
     });
     await page.getByRole('button', { name: 'Review recovery backup' }).click();
     await page.getByRole('button', { name: 'Replace stored data from backup' }).click();
-    await destination(page, 'Search').waitFor();
+    await destination(page, 'Saved').waitFor();
     await active(page.getByRole('searchbox', { name: 'Search saved links' }));
     assert.deepEqual(await h.raw(), original);
   });

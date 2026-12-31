@@ -53,7 +53,7 @@ try {
   await other.close();
   await page.bringToFront();
 
-  await page.getByLabel('Filter this project').fill(probe[2].title);
+  await page.getByLabel('Search saved links').fill(probe[2].title);
   await page.locator('.projects-toolbar').getByText('1 link shown · 1 session', { exact: true }).waitFor();
   await button('Restore all (3)').click();
   const confirm = page.getByRole('region', { name: /^Restore all 3 links/ });
@@ -70,7 +70,8 @@ try {
   }), Boolean, 'focused restore choice is visible at 200% zoom');
   await page.screenshot({ path: path.join(h.output, 'saved-links-200.png') });
   await confirm.getByRole('button', { name: 'Cancel' }).click();
-  await button('Restore link').click();
+  // The first is this project's match; matches in other projects follow it.
+  await button('Restore link').first().click();
   await status(/Opened a copy.*remains parked/).waitFor();
   await page.bringToFront();
   await button('Restore session').click();
@@ -162,14 +163,14 @@ try {
   assert.equal(await view.evaluate(el => document.activeElement === el), true);
   await view.click();
   await choose(page.getByLabel('Session order'), 'newest');
-  await page.getByLabel('Filter this project').focus();
+  await page.getByLabel('Search saved links').focus();
   assert.equal(await view.getAttribute('aria-expanded'), 'false');
   await button(/^Show \d+ more$/).first().click();
   assert.equal(await page.locator('article').count(), 50);
   await view.click();
   await button('Collapse all').click();
   assert.equal(await page.locator('article').count(), 0);
-  const filter = page.getByRole('searchbox', { name: 'Filter this project' });
+  const filter = page.getByRole('searchbox', { name: 'Search saved links' });
   const matching = fixture.links.find(link => link.projectId === 'project-0' && link.status === 'parked');
   await filter.fill(matching.title);
   const matchingCard = page.locator('article').filter({ has: heading(matching.title) });
@@ -177,8 +178,8 @@ try {
   const restoreRow = await matchingCard.getByRole('button', { name: 'Restore link' }).boundingBox();
   assert.ok(restoreRow.height >= 40);
   await filter.fill('synthetic no-match e221');
-  await heading('No matching tabs').waitFor();
-  await button('Clear filter').click();
+  await heading('No matches in this project').waitFor();
+  await button('Clear search').click();
   assert.equal(await filter.inputValue(), '');
   assert.equal(await filter.evaluate(el => el === document.activeElement), true);
   assert.equal(await page.locator('article').count(), 0);
@@ -199,7 +200,7 @@ try {
   await matchingCard.waitFor();
   await matchingCard.getByText(/^Parked /).waitFor();
   assert.equal(await checkWidth(), true);
-  checks.push('Compact rows, 25-card batches, Clear filter restores expansion, Move dialog and destination reconciliation, and the empty project preselects its Park destination');
+  checks.push('Compact rows, 25-card batches, Clear search restores expansion, Move dialog and destination reconciliation, and the empty project preselects its Park destination');
 
   await navigateSidebar(page, 'Review');
   await heading('Review').waitFor();

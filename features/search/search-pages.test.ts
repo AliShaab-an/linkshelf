@@ -33,6 +33,17 @@ describe('bounded search results', () => {
     expect(await service.search('needle')).toEqual({ success: true, ...matches });
   });
 
+  it('leaves out only the parked links of the project the page already shows', async () => {
+    const find = async () => ({ bookmarks, results: [
+      { link: { id: 'here', projectId: 'p1', status: 'parked' } }, { link: { id: 'here-archived', projectId: 'p1', status: 'archived' } },
+      { link: { id: 'there', projectId: 'p2', status: 'parked' } }] as LinkSearchResult[] });
+    const result = await createSearchPages(find).search('needle', { elsewhere: 'p1' });
+    if (!result.success) throw new Error('Expected results');
+    expect(result.results.map(({ link }) => link.id)).toEqual(['here-archived', 'there']);
+    expect(result.page).toMatchObject({ totalResults: 2, totalBookmarks: bookmarks.length });
+    expect(await createSearchPages(find).search('needle', { elsewhere: 3 })).toMatchObject({ success: false, error: { code: 'INVALID_SEARCH_PAGE' } });
+  });
+
   it('rejects invalid offsets, category, query, page size, and unknown cursors', async () => {
     const service = createSearchPages(async () => matches);
     const first = await service.search('needle', {});
