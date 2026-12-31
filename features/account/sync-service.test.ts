@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT_STORAGE_KEY, type AccountProfile } from '@/domain/account';
-import { createKeyBundle } from '@/domain/cloud-crypto';
+import { createKeyBundle, dataKeyId, type KeyBundle } from '@/domain/cloud-crypto';
 import { createEmptyDatabase, INBOX_PROJECT_ID } from '@/domain/defaults';
 import type { LinkShelfDatabase, SavedLink } from '@/domain/schemas';
 import { localRecords } from '@/domain/sync';
@@ -30,6 +30,7 @@ class FakeSyncServer implements SyncApi {
   premium = true;
   revoked = false;
   encryption: CloudEncryption | null = 'standard';
+  keyBundle: KeyBundle | null = null;
   calls = 0;
   private generations = 0;
 
@@ -169,11 +170,18 @@ describe('sync service', () => {
   beforeEach(() => {
     server = new FakeSyncServer();
     cloud = {
-      getSettings: async () => ({ encryption: server.encryption, keyBundle: null, limits: { keep: 10, maxBytes: 1 } }),
+      getSettings: async () => ({ encryption: server.encryption, keyBundle: server.keyBundle, limits: { keep: 10, maxBytes: 1 } }),
     } as unknown as CloudApi;
     a = new Device(server, cloud);
     b = new Device(server, cloud);
   });
+
+  /** Give a computer the unwrapped key of a bundle, as entering the passphrase does. */
+  function unlock(device: Device, { bundle, dataKey }: Awaited<ReturnType<typeof createKeyBundle>>) {
+    device.storage.values.linkshelfCloudBackup = {
+      version: 1, autoEnabled: false, dataKey: Buffer.from(dataKey).toString('base64'), dataKeyId: dataKeyId(bundle), dataKeyAccount: 7,
+    };
+  }
 
   async function seedA() {
     await a.edit(db => ({
@@ -290,9 +298,9 @@ describe('sync service', () => {
 
   it('encrypts every record in Private mode, and needs the passphrase on each computer', async () => {
     server.encryption = 'private';
-    const { dataKey } = await createKeyBundle('correct horse battery', 100_000);
-    const key = Buffer.from(dataKey).toString('base64');
-    a.storage.values.linkshelfCloudBackup = { version: 1, autoEnabled: false, dataKey: key, dataKeyAccount: 7 };
+    const key = await createKeyBundle('correct horse battery', 100_000);
+    server.keyBundle = key.bundle;
+    unlock(a, key);
     await seedA();
 
     await a.service.enable();
@@ -306,7 +314,7 @@ describe('sync service', () => {
     expect(locked).toMatchObject({ success: false, sync: { unlocked: false }, error: { message: expect.stringContaining('passphrase') } });
     expect((await b.database()).links).toHaveLength(0);
 
-    b.storage.values.linkshelfCloudBackup = { version: 1, autoEnabled: false, dataKey: key, dataKeyAccount: 7 };
+    unlock(b, key);
     expect(await b.service.syncNow()).toMatchObject({ success: true, sync: { unlocked: true } });
     await a.service.syncNow();
     expect(await syncedContent(b)).toEqual(await syncedContent(a));
@@ -314,16 +322,44 @@ describe('sync service', () => {
 
   it('reports records it cannot decrypt instead of applying them', async () => {
     server.encryption = 'private';
-    const first = await createKeyBundle('correct horse battery', 100_000);
-    const other = await createKeyBundle('another passphrase!', 100_000);
-    a.storage.values.linkshelfCloudBackup = { version: 1, autoEnabled: false, dataKey: Buffer.from(first.dataKey).toString('base64'), dataKeyAccount: 7 };
-    b.storage.values.linkshelfCloudBackup = { version: 1, autoEnabled: false, dataKey: Buffer.from(other.dataKey).toString('base64'), dataKeyAccount: 7 };
+    const key = await createKeyBundle('correct horse battery', 100_000);
+    server.keyBundle = key.bundle;
+    unlock(a, key);
+    unlock(b, key);
     await seedA();
     await a.service.enable();
+    server.records.get('link:l1')!.payload = 'ZGFtYWdlZA==';
 
     const result = await b.service.enable();
     expect(result).toMatchObject({ success: true, sync: { lastRun: { outcome: 'failed', message: expect.stringContaining('could not be read') } } });
-    expect((await b.database()).links).toHaveLength(0);
+    expect((await b.database()).links.map(item => item.id)).toEqual(['l2']);
+  });
+
+  it('never sends anything encrypted with a key the account no longer uses', async () => {
+    server.encryption = 'private';
+    server.keyBundle = (await createKeyBundle('chosen on another computer', 100_000)).bundle;
+    unlock(a, await createKeyBundle('an outdated passphrase', 100_000));
+    await seedA();
+
+    expect(await a.service.enable()).toMatchObject({ success: false, sync: { unlocked: false }, error: { message: expect.stringContaining('passphrase') } });
+    expect(server.records.size).toBe(0);
+  });
+
+  it('turns off at once when protection is changed on this computer, and starts fresh when turned on again', async () => {
+    await seedA();
+    await a.service.enable();
+    await server.remove();
+    await a.service.protectionChanged();
+
+    expect(await a.service.state()).toMatchObject({ sync: { enabled: false, notice: expect.stringContaining('you changed your cloud protection') } });
+    expect(await a.service.enable()).toMatchObject({ success: true, sync: { enabled: true, pending: 0 } });
+    expect(server.records.has('link:l1')).toBe(true);
+    expect((await a.database()).links).toHaveLength(2);
+  });
+
+  it('changing protection says nothing when sync was never on', async () => {
+    await a.service.protectionChanged();
+    expect((await a.syncState()).notice).toBeUndefined();
   });
 
   it('turns sync off on other computers when the server copy is deleted', async () => {

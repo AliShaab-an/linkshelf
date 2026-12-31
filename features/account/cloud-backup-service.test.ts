@@ -35,7 +35,10 @@ class FakeServer implements CloudApi {
     this.check();
     if (!this.premium) throw new CloudPremiumRequiredError('Cloud backup is part of LinkShelf Premium.');
     if (this.encryption && this.encryption !== input.encryption && this.stored.length && !input.replaceExisting) throw new CloudBackupsExistError('exists');
-    if (this.encryption !== input.encryption) this.stored = [];
+    // As the backend: a bundle for another data key replaces protection, and needs confirmation.
+    const newKey = this.encryption === input.encryption && this.keyBundle?.recovery.ct !== input.keyBundle?.recovery.ct;
+    if (newKey && !input.replaceExisting) throw new CloudBackupsExistError('exists');
+    if (newKey || this.encryption !== input.encryption) this.stored = [];
     this.encryption = input.encryption;
     this.keyBundle = input.keyBundle ?? null;
     return this.settings();
@@ -172,6 +175,44 @@ describe('cloud backup service', () => {
     expect(server.stored).toHaveLength(1);
 
     expect(await cloud.setUp({ encryption: 'private', passphrase: 'correct horse battery staple', replaceExisting: true })).toMatchObject({ success: true, cloud: { encryption: 'private', backups: [] } });
+  });
+
+  it('a computer with an outdated key is locked instead of using it', async () => {
+    const first = service();
+    await first.setUp({ encryption: 'private', passphrase: 'correct horse battery staple' });
+    const otherDevice = new MemoryStorage();
+    signIn(otherDevice);
+    const second = service(otherDevice);
+    await second.unlock('correct horse battery staple');
+    await second.setUp({ encryption: 'standard', replaceExisting: true });
+    await second.setUp({ encryption: 'private', passphrase: 'chosen on the second one', replaceExisting: true });
+
+    expect(await first.state()).toMatchObject({ cloud: { encryption: 'private', unlocked: false } });
+    expect(await first.backUpNow()).toMatchObject({ success: false, code: 'locked' });
+    expect(server.stored).toHaveLength(0);
+    expect(await first.unlock('chosen on the second one')).toMatchObject({ success: true, cloud: { unlocked: true } });
+    expect(await first.backUpNow()).toMatchObject({ success: true });
+    expect(await second.restore('b1')).toMatchObject({ success: true });
+  });
+
+  it('a computer that has not noticed yet cannot replace a key chosen elsewhere', async () => {
+    await service().setUp({ encryption: 'private', passphrase: 'correct horse battery staple' });
+    const chosen = server.keyBundle;
+    const otherDevice = new MemoryStorage();
+    signIn(otherDevice);
+
+    expect(await service(otherDevice).setUp({ encryption: 'private', passphrase: 'a different passphrase' }))
+      .toMatchObject({ success: false, cloud: { encryption: 'private', unlocked: false }, error: { message: expect.stringContaining('already chosen on another computer') } });
+    expect(server.keyBundle).toEqual(chosen);
+  });
+
+  it('a new passphrase keeps every backup and every unlocked computer working', async () => {
+    const cloud = service();
+    await cloud.setUp({ encryption: 'private', passphrase: 'correct horse battery staple' });
+    await cloud.backUpNow();
+
+    expect(await cloud.changePassphrase('a brand new passphrase')).toMatchObject({ success: true, cloud: { unlocked: true } });
+    expect(await cloud.restore('b1')).toMatchObject({ success: true });
   });
 
   it('refuses short passphrases before contacting the server', async () => {

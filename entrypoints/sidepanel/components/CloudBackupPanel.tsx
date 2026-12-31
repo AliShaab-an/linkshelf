@@ -133,7 +133,7 @@ export function CloudProtectionPanel({ state }: { state: CloudState }) {
     body = <div className="mt-2 space-y-3">
       <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">{PROTECTION[encryption].points.map(point => <li key={point}>{point}</li>)}</ul>
       {cloud.entitled && (changing
-        ? <ProtectionChooser busy={busy} submitLabel="Change protection" onCancel={() => setChanging(false)}
+        ? <ProtectionChooser busy={busy} current={encryption} submitLabel={encryption === 'private' ? 'Switch to Standard' : 'Switch to Private'} onCancel={() => setChanging(false)}
           warning={`${cloud.backups.length ? `Changing protection deletes your ${cloud.backups.length} existing cloud ${cloud.backups.length === 1 ? 'backup' : 'backups'}. Back up again afterwards. ` : ''}If you use sync, it turns off on every computer and its synced copy is deleted; turn it on again afterwards.`}
           onSubmit={(choice, passphrase) => void run('Changing protection…', { action: 'setup', encryption: choice, replaceExisting: true, ...(passphrase ? { passphrase } : {}) }, response => {
             setChanging(false);
@@ -141,7 +141,7 @@ export function CloudProtectionPanel({ state }: { state: CloudState }) {
             else setMessage('Protection changed.');
           })} />
         : <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass('secondary')} onClick={() => setChanging(true)}>Change protection</button>
+          <button type="button" className={buttonClass('secondary')} onClick={() => setChanging(true)}>{encryption === 'private' ? 'Switch to Standard…' : 'Switch to Private…'}</button>
           {encryption === 'private' && <button type="button" className={buttonClass('ghost')} onClick={() => setShowPassphrase(!showPassphrase)}>Change passphrase</button>}
         </div>)}
       {showPassphrase && !changing && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
@@ -236,11 +236,14 @@ export function CloudBackupPanel({ state, onRestore }: { state: CloudState; onRe
   </FeatureRow>;
 }
 
-function ProtectionChooser({ busy, submitLabel, warning, onSubmit, onCancel }: {
-  busy: boolean; submitLabel: string; warning?: string;
+function ProtectionChooser({ busy, current, submitLabel, warning, onSubmit, onCancel }: {
+  busy: boolean;
+  /** The protection in use, when changing it: only the other one is offered. */
+  current?: Encryption;
+  submitLabel: string; warning?: string;
   onSubmit: (encryption: Encryption, passphrase?: string) => void; onCancel?: () => void;
 }) {
-  const [encryption, setEncryption] = useState<Encryption>('private');
+  const [encryption, setEncryption] = useState<Encryption>(current === 'private' ? 'standard' : 'private');
   const [passphrase, setPassphrase] = useState('');
   const [confirm, setConfirm] = useState('');
   const [problem, setProblem] = useState('');
@@ -258,7 +261,7 @@ function ProtectionChooser({ busy, submitLabel, warning, onSubmit, onCancel }: {
   return <form className="mt-3 space-y-3" onSubmit={submit}>
     <fieldset className="grid gap-3 md:grid-cols-2">
       <legend className="sr-only">How your cloud data is protected</legend>
-      {(['private', 'standard'] as const).map(option => <label key={option}
+      {(['private', 'standard'] as const).filter(option => option !== current).map(option => <label key={option}
         className={`cursor-pointer rounded-lg border p-3 ${encryption === option ? 'border-blue-600 bg-blue-50' : 'border-slate-200'}`}>
         <span className="flex items-center gap-2 font-semibold text-slate-900">
           <input type="radio" name="cloud-protection" value={option} checked={encryption === option} onChange={() => setEncryption(option)} />

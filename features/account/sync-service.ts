@@ -1,10 +1,10 @@
 import type { AccountState } from '@/domain/account';
-import { decryptPayload, encryptPayload, fromBase64, toBase64 } from '@/domain/cloud-crypto';
+import { decryptPayload, encryptPayload, fromBase64, toBase64, type KeyBundle } from '@/domain/cloud-crypto';
 import { INBOX_PROJECT_ID } from '@/domain/constants';
 import type { LinkShelfDatabase } from '@/domain/schemas';
 import { localChanges, mergeRemoteChanges, withAgreed, type SyncChange, type SyncShadow } from '@/domain/sync';
 import type { AccountStore } from '@/storage/account-store';
-import type { CloudBackupStore } from '@/storage/cloud-backup-store';
+import { currentDataKey, type CloudBackupStore } from '@/storage/cloud-backup-store';
 import { INITIAL_SYNC_STATE, type SyncLocalState, type SyncStore } from '@/storage/sync-store';
 import { AccountApiError } from './account-api';
 import { CloudPremiumRequiredError, CloudUnauthorizedError, type CloudApi, type CloudEncryption } from './cloud-api';
@@ -83,9 +83,8 @@ export function createSyncService(options: SyncServiceOptions) {
     return state.status === 'signed_in' ? state : null;
   }
 
-  async function dataKey(account: SignedIn): Promise<Uint8Array<ArrayBuffer> | null> {
-    const local = await cloudStore.get();
-    return local.dataKey && local.dataKeyAccount === account.profile.id ? fromBase64(local.dataKey) : null;
+  async function dataKey(account: SignedIn, bundle: KeyBundle | null): Promise<Uint8Array<ArrayBuffer> | null> {
+    return currentDataKey(await cloudStore.get(), account.profile.id, bundle);
   }
 
   async function encode(change: SyncChange, key: Uint8Array<ArrayBuffer> | null): Promise<WireChange> {
@@ -141,7 +140,7 @@ export function createSyncService(options: SyncServiceOptions) {
 
     const settings = await cloudApi!.getSettings(account.token);
     if (!settings.encryption) throw new Error('Choose how your cloud data is protected (in Cloud backup) to start syncing.');
-    const key = settings.encryption === 'private' ? await dataKey(account) : null;
+    const key = settings.encryption === 'private' ? await dataKey(account, settings.keyBundle) : null;
     if (settings.encryption === 'private' && !key) throw new LockedError('Enter your cloud passphrase on this computer (in Cloud backup) to sync privately.');
 
     if (!local.generation) await backupBeforeFirstSync().catch(() => undefined);
@@ -285,7 +284,7 @@ export function createSyncService(options: SyncServiceOptions) {
       entitled: account.profile.entitlements[FEATURE] === true,
       enabled: local.enabled,
       encryption: settings.encryption,
-      unlocked: settings.encryption !== 'private' || (await dataKey(account)) !== null,
+      unlocked: settings.encryption !== 'private' || (await dataKey(account, settings.keyBundle)) !== null,
       running: running !== null,
       pending,
       ...(local.lastSyncedAt ? { lastSyncedAt: local.lastSyncedAt } : {}),
@@ -317,7 +316,8 @@ export function createSyncService(options: SyncServiceOptions) {
     enable: () => act(async (account) => {
       if (account.profile.entitlements[FEATURE] !== true) throw new CloudPremiumRequiredError('Sync is part of LinkShelf Premium.');
       await store.update(state => {
-        const base = state.accountId === account.profile.id ? state : { ...INITIAL_SYNC_STATE, accountId: account.profile.id };
+        // Turning it on starts fresh, so nothing left from an earlier server copy is trusted.
+        const base = state.enabled && state.accountId === account.profile.id ? state : { ...INITIAL_SYNC_STATE, accountId: account.profile.id };
         const { notice: _notice, lastRun: _lastRun, ...rest } = base;
         return { ...rest, enabled: true };
       });
@@ -362,6 +362,13 @@ export function createSyncService(options: SyncServiceOptions) {
     /** Whether local edits should schedule a sync soon. */
     async isEnabled(): Promise<boolean> {
       return (await store.get()).enabled;
+    },
+
+    /** Cloud protection was changed on this computer, which deleted the synced copy: say so at once. */
+    async protectionChanged(): Promise<void> {
+      await store.update(state => state.enabled
+        ? { ...INITIAL_SYNC_STATE, accountId: state.accountId, notice: 'Sync was turned off because you changed your cloud protection. Turn it on again on each computer.' }
+        : state);
     },
 
     /** Called when the extension is signed out. */

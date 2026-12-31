@@ -3,9 +3,9 @@ import { readBackupFile, stringifyBackup } from '@/domain/backup';
 import {
   CloudKeyError,
   createKeyBundle,
+  dataKeyId,
   decryptPayload,
   encryptPayload,
-  fromBase64,
   gunzip,
   gzip,
   rewrapWithPassphrase,
@@ -13,10 +13,11 @@ import {
   toBase64,
   unwrapWithPassphrase,
   unwrapWithRecoveryKey,
+  type KeyBundle,
 } from '@/domain/cloud-crypto';
 import type { LinkShelfBackup } from '@/domain/schemas';
 import type { AccountStore } from '@/storage/account-store';
-import type { CloudBackupLocalState, CloudBackupStore } from '@/storage/cloud-backup-store';
+import { currentDataKey, type CloudBackupLocalState, type CloudBackupStore } from '@/storage/cloud-backup-store';
 import { AccountApiError } from './account-api';
 import {
   CloudBackupsExistError,
@@ -56,13 +57,15 @@ export interface CloudBackupServiceOptions {
   clientName: () => Promise<string>;
   /** Called when the backend says the token is no longer valid. */
   onUnauthorized: () => Promise<unknown>;
+  /** Protection was chosen or changed here; anything synced with the old one is gone from the server. */
+  onProtectionChanged?: () => Promise<unknown>;
   now?: () => Date;
 }
 
 const FEATURE = 'cloud_backup';
 
 export function createCloudBackupService(options: CloudBackupServiceOptions) {
-  const { accounts, api, store, exportBackup, clientName, onUnauthorized, now = () => new Date() } = options;
+  const { accounts, api, store, exportBackup, clientName, onUnauthorized, onProtectionChanged, now = () => new Date() } = options;
 
   type SignedIn = Extract<AccountState, { status: 'signed_in' }>;
 
@@ -71,9 +74,9 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
     return state.status === 'signed_in' ? state : null;
   }
 
-  /** The Private data key for this account, if this device has it. */
-  function dataKeyFor(local: CloudBackupLocalState, account: SignedIn): Uint8Array<ArrayBuffer> | null {
-    return local.dataKey && local.dataKeyAccount === account.profile.id ? fromBase64(local.dataKey) : null;
+  /** The Private data key for this account, if this device has the current one. */
+  function dataKeyFor(local: CloudBackupLocalState, account: SignedIn, settings: CloudSettings): Uint8Array<ArrayBuffer> | null {
+    return currentDataKey(local, account.profile.id, settings.keyBundle);
   }
 
   async function view(account: SignedIn, settings?: CloudSettings): Promise<CloudView> {
@@ -86,7 +89,7 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
       status: 'ready',
       entitled: account.profile.entitlements[FEATURE] === true,
       encryption: current.encryption,
-      unlocked: current.encryption !== 'private' || dataKeyFor(local, account) !== null,
+      unlocked: current.encryption !== 'private' || dataKeyFor(local, account, current) !== null,
       backups,
       limits: current.limits,
       autoEnabled: local.autoEnabled,
@@ -116,8 +119,8 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
     }
   }
 
-  async function rememberKey(account: SignedIn, dataKey: Uint8Array) {
-    await store.update(state => ({ ...state, dataKey: toBase64(dataKey), dataKeyAccount: account.profile.id }));
+  async function rememberKey(account: SignedIn, dataKey: Uint8Array, bundle: KeyBundle) {
+    await store.update(state => ({ ...state, dataKey: toBase64(dataKey), dataKeyId: dataKeyId(bundle), dataKeyAccount: account.profile.id }));
   }
 
   /** Make, compress, (encrypt,) and upload one backup of the library. */
@@ -127,7 +130,7 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
     const backup = await exportBackup();
     let bytes = await gzip(new TextEncoder().encode(stringifyBackup(backup)));
     if (settings.encryption === 'private') {
-      const dataKey = dataKeyFor(await store.get(), account);
+      const dataKey = dataKeyFor(await store.get(), account, settings);
       if (!dataKey) throw new LockedError('Enter your passphrase on this computer to back up privately.');
       bytes = await encryptPayload(dataKey, bytes);
     }
@@ -151,14 +154,22 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
     /** Choose protection the first time (or switch, after confirmation). Private returns the recovery key once. */
     setUp: (input: { encryption: CloudEncryption; passphrase?: string; replaceExisting?: boolean }) =>
       act<{ recoveryKey?: string }>(async (account) => {
+        // Only a deliberate change replaces protection; otherwise someone chose it elsewhere in the meantime.
+        const save = (settings: Parameters<CloudApi['putSettings']>[1]) => api!.putSettings(account.token, { ...settings, replaceExisting: input.replaceExisting })
+          .catch((error: unknown) => {
+            throw error instanceof CloudBackupsExistError && !input.replaceExisting
+              ? new CloudBackupsExistError('Cloud protection was already chosen on another computer, so nothing was changed.') : error;
+          });
         if (input.encryption === 'standard') {
-          const settings = await api!.putSettings(account.token, { encryption: 'standard', replaceExisting: input.replaceExisting });
+          const settings = await save({ encryption: 'standard' });
           await store.update(state => ({ version: 1, autoEnabled: state.autoEnabled, ...(state.lastRun ? { lastRun: state.lastRun } : {}) }));
+          await onProtectionChanged?.();
           return { settings };
         }
         const { bundle, dataKey, recoveryKey } = await createKeyBundle(input.passphrase ?? '');
-        const settings = await api!.putSettings(account.token, { encryption: 'private', keyBundle: bundle, replaceExisting: input.replaceExisting });
-        await rememberKey(account, dataKey);
+        const settings = await save({ encryption: 'private', keyBundle: bundle });
+        await rememberKey(account, dataKey, bundle);
+        await onProtectionChanged?.();
         return { settings, recoveryKey };
       }),
 
@@ -166,7 +177,7 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
     unlock: (passphrase: string) => act(async (account) => {
       const settings = await api!.getSettings(account.token);
       if (settings.encryption !== 'private' || !settings.keyBundle) throw new Error('Cloud backups for this account are not end-to-end encrypted.');
-      await rememberKey(account, await unwrapWithPassphrase(settings.keyBundle, passphrase));
+      await rememberKey(account, await unwrapWithPassphrase(settings.keyBundle, passphrase), settings.keyBundle);
       return { settings };
     }),
 
@@ -177,14 +188,14 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
       const dataKey = await unwrapWithRecoveryKey(current.keyBundle, input.recoveryKey);
       const bundle = await rewrapWithPassphrase(current.keyBundle, dataKey, input.newPassphrase);
       const settings = await api!.putSettings(account.token, { encryption: 'private', keyBundle: bundle });
-      await rememberKey(account, dataKey);
+      await rememberKey(account, dataKey, bundle);
       return { settings };
     }),
 
     /** Change the passphrase on a computer that is already unlocked. */
     changePassphrase: (newPassphrase: string) => act(async (account) => {
       const current = await api!.getSettings(account.token);
-      const dataKey = dataKeyFor(await store.get(), account);
+      const dataKey = dataKeyFor(await store.get(), account, current);
       if (current.encryption !== 'private' || !current.keyBundle) throw new Error('Cloud backups for this account are not end-to-end encrypted.');
       if (!dataKey) throw new LockedError('Unlock cloud backup on this computer first.');
       const settings = await api!.putSettings(account.token, { encryption: 'private', keyBundle: await rewrapWithPassphrase(current.keyBundle, dataKey, newPassphrase) });
@@ -209,7 +220,7 @@ export function createCloudBackupService(options: CloudBackupServiceOptions) {
       let bytes = await api!.download(account.token, id);
       if (await sha256Hex(bytes) !== summary.checksum) throw new Error('This cloud backup was damaged on the way. Try again.');
       if (summary.encryption === 'private') {
-        const dataKey = dataKeyFor(await store.get(), account);
+        const dataKey = dataKeyFor(await store.get(), account, await api!.getSettings(account.token));
         if (!dataKey) throw new LockedError('Enter your passphrase on this computer to restore this backup.');
         bytes = await decryptPayload(dataKey, bytes);
       }

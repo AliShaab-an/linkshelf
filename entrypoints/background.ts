@@ -190,6 +190,7 @@ export default defineBackground(() => {
     exportBackup: () => repository.exportBackup(),
     clientName,
     onUnauthorized: () => accounts.refresh(),
+    onProtectionChanged: () => syncService.protectionChanged(),
   });
   // Premium shared collections: read-only public snapshots of a project.
   const shares = createShareService({

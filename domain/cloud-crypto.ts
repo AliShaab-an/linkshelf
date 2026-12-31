@@ -38,6 +38,14 @@ export const KeyBundleSchema = z.strictObject({
 });
 export type KeyBundle = z.infer<typeof KeyBundleSchema>;
 
+/**
+ * Names the data key inside a bundle without revealing it. A new passphrase leaves the part wrapped by
+ * the recovery key as it was, so this only changes when the data key itself is replaced.
+ */
+export function dataKeyId(bundle: KeyBundle): string {
+  return bundle.recovery.ct;
+}
+
 export function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
